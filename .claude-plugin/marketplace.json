@@ -1,0 +1,14 @@
+{
+  "name": "grapk",
+  "description": "Universal APK Grabber & Download Orchestrator Agent Skill.",
+  "owner": {
+    "name": "Grapk Contributors"
+  },
+  "plugins": [
+    {
+      "name": "grapk",
+      "source": "./",
+      "description": "Deterministic APK discovery, routing, acquisition, and verification across Google Play (goopdl) and alternative sources (apkeep)."
+    }
+  ]
+}

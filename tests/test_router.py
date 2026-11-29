@@ -1,0 +1,92 @@
+"""Unit tests for deterministic source routing."""
+
+from __future__ import annotations
+
+import unittest
+
+import _load  # noqa: F401
+from grapk_lib.models import (
+    ENGINE_APKEEP,
+    ENGINE_GOOPDL,
+    GrapkRoutingError,
+    SOURCE_APK_PURE,
+    SOURCE_F_DROID,
+    SOURCE_GOOGLE_PLAY,
+    SOURCE_HUAWEI,
+)
+from grapk_lib.resolver import resolve_input
+from grapk_lib.router import route_request
+
+
+class TestRouter(unittest.TestCase):
+    def test_google_play_url_routes_to_goopdl(self) -> None:
+        res = resolve_input("https://play.google.com/store/apps/details?id=com.spotify.music")
+        dec = route_request(res)
+        self.assertEqual(dec.source_id, SOURCE_GOOGLE_PLAY)
+        self.assertEqual(dec.engine, ENGINE_GOOPDL)
+
+    def test_package_id_defaults_to_google_play(self) -> None:
+        res = resolve_input("com.spotify.music")
+        dec = route_request(res)
+        self.assertEqual(dec.source_id, SOURCE_GOOGLE_PLAY)
+        self.assertEqual(dec.engine, ENGINE_GOOPDL)
+
+    def test_name_only_defaults_to_google_play(self) -> None:
+        res = resolve_input("Spotify")
+        dec = route_request(res)
+        self.assertEqual(dec.source_id, SOURCE_GOOGLE_PLAY)
+        self.assertEqual(dec.engine, ENGINE_GOOPDL)
+
+    def test_fdroid_routes_to_apkeep(self) -> None:
+        res = resolve_input("org.mozilla.fennec_fdroid")
+        dec = route_request(res, explicit_source="f-droid")
+        self.assertEqual(dec.source_id, SOURCE_F_DROID)
+        self.assertEqual(dec.engine, ENGINE_APKEEP)
+        self.assertEqual(dec.apkeep_source_arg, "f-droid")
+
+    def test_apkpure_routes_to_apkeep(self) -> None:
+        res = resolve_input("https://apkpure.com/app/com.example.app")
+        dec = route_request(res)
+        self.assertEqual(dec.source_id, SOURCE_APK_PURE)
+        self.assertEqual(dec.engine, ENGINE_APKEEP)
+        self.assertEqual(dec.apkeep_source_arg, "apk-pure")
+
+    def test_verified_huawei_source_when_advertised_by_apkeep(self) -> None:
+        res = resolve_input("com.example.app")
+        dec = route_request(
+            res,
+            explicit_source="huawei-app-gallery",
+            supported_apkeep_sources=("apk-pure", "f-droid", "huawei-app-gallery"),
+        )
+        self.assertEqual(dec.source_id, SOURCE_HUAWEI)
+        self.assertEqual(dec.engine, ENGINE_APKEEP)
+
+    def test_unsupported_source_rejected(self) -> None:
+        res = resolve_input("com.example.app")
+        with self.assertRaises(GrapkRoutingError):
+            route_request(res, explicit_source="apkmirror")
+
+    def test_unsupported_url_rejected(self) -> None:
+        res = resolve_input("https://en.uptodown.com/android/download/example")
+        with self.assertRaises(GrapkRoutingError):
+            route_request(res)
+
+    def test_explicit_source_overrides_url_or_default(self) -> None:
+        res = resolve_input("https://play.google.com/store/apps/details?id=com.example.app")
+        dec = route_request(res, explicit_source="fdroid")
+        self.assertEqual(dec.source_id, SOURCE_F_DROID)
+        self.assertEqual(dec.engine, ENGINE_APKEEP)
+
+    def test_google_play_apkeep_fallback_disabled_by_default(self) -> None:
+        res = resolve_input("com.spotify.music")
+        dec = route_request(res, allow_apkeep_google_play_fallback=False)
+        self.assertEqual(dec.engine, ENGINE_GOOPDL)
+        self.assertFalse(dec.fallback_mode)
+
+        dec_fb = route_request(res, allow_apkeep_google_play_fallback=True)
+        self.assertEqual(dec_fb.engine, ENGINE_APKEEP)
+        self.assertTrue(dec_fb.fallback_mode)
+
+
+if __name__ == "__main__":
+    unittest.main()

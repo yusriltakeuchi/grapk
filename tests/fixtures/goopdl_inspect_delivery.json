@@ -1,0 +1,9 @@
+{
+  "architecture": "arm64",
+  "architecture_mismatch": false,
+  "delivered_abis": ["arm64-v8a"],
+  "package": "com.example.demo",
+  "requested_architecture": "arm64",
+  "splits": ["base", "config.arm64_v8a", "config.en", "config.xxhdpi"],
+  "version": {"code": 65, "name": "1.19.0"}
+}

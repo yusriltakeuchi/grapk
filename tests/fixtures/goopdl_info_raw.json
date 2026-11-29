@@ -1,0 +1,18 @@
+{
+  "docid": "com.example.demo",
+  "title": "Demo App",
+  "creator": "Example Studio",
+  "shareUrl": "https://play.google.com/store/apps/details?id=com.example.demo",
+  "aggregateRating": {
+    "starRating": 4.6
+  },
+  "details": {
+    "appDetails": {
+      "packageName": "com.example.demo",
+      "developerName": "Example Studio",
+      "versionCode": 65,
+      "versionString": "1.19.0",
+      "numDownloads": "1,000,000+"
+    }
+  }
+}

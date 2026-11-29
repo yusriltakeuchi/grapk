@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Grapk logo">
+  <rect x="8" y="8" width="112" height="112" rx="24" fill="#0F172A"/>
+  <path d="M36 42L64 26L92 42V74L64 90L36 74V42Z" fill="none" stroke="#10B981" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M64 26V58M64 58L92 42M64 58L36 42" fill="none" stroke="#38BDF8" stroke-width="4.5" stroke-linejoin="round"/>
+  <path d="M64 66V98M52 86L64 98L76 86" fill="none" stroke="#F8FAFC" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

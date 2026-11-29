@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Pinned to ubuntu-24.04 because newer runners drop Python 3.9, our minimum supported version.
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      # Zero pip installs: proves the core CLI and test suite run on Python stdlib alone.
+      - name: Run deterministic unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Validate CLI entry point
+        run: |
+          python skills/grapk/scripts/grapk.py --version
+          python skills/grapk/scripts/grapk.py --help > /dev/null
+          python skills/grapk/scripts/grapk.py doctor --json | python -m json.tool > /dev/null
+      - name: Validate plugin manifests
+        run: |
+          python -m json.tool .claude-plugin/plugin.json > /dev/null
+          python -m json.tool .claude-plugin/marketplace.json > /dev/null

@@ -1,0 +1,66 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+/build/
+/develop-eggs/
+/dist/
+/eggs/
+/.eggs/
+/lib/
+/lib64/
+/parts/
+/sdist/
+/var/
+/wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Downloaded Android artifacts & manifests (never commit user APKs)
+/downloads/
+*.apk
+*.apks
+*.xapk
+*.apkm
+*.obb
+*.dm
+*.zip
+grapk-manifest.json
+integrity.json
+
+# Credentials & local config (never commit secrets)
+.env
+.env.*
+apkeep.ini
+account.json
+*.keystore
+*.jks
+*.pem
+*.p12
+
+# Logs & temporary files
+*.log
+*.tmp
+*.bak
+.grapk_write_test_*
+
+# OS / IDE / Agent local state
+.DS_Store
+._*
+Thumbs.db
+.vscode/
+.idea/
+/.agents/

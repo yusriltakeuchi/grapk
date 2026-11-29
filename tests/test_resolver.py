@@ -1,0 +1,61 @@
+"""Unit tests for input & URL resolution."""
+
+from __future__ import annotations
+
+import unittest
+
+import _load  # noqa: F401
+from grapk_lib.models import (
+    GrapkValidationError,
+    SOURCE_APK_PURE,
+    SOURCE_F_DROID,
+    SOURCE_GOOGLE_PLAY,
+)
+from grapk_lib.resolver import resolve_input
+
+
+class TestResolver(unittest.TestCase):
+    def test_google_play_url(self) -> None:
+        res = resolve_input("https://play.google.com/store/apps/details?id=com.spotify.music&hl=en")
+        self.assertEqual(res.package_id, "com.spotify.music")
+        self.assertEqual(res.detected_source, SOURCE_GOOGLE_PLAY)
+        self.assertFalse(res.is_query)
+
+    def test_fdroid_url(self) -> None:
+        res = resolve_input("https://f-droid.org/en/packages/org.mozilla.fennec_fdroid/")
+        self.assertEqual(res.package_id, "org.mozilla.fennec_fdroid")
+        self.assertEqual(res.detected_source, SOURCE_F_DROID)
+
+    def test_apkpure_url(self) -> None:
+        res = resolve_input("https://apkpure.com/vlc-for-android/org.videolan.vlc")
+        self.assertEqual(res.package_id, "org.videolan.vlc")
+        self.assertEqual(res.detected_source, SOURCE_APK_PURE)
+
+    def test_unsupported_store_url(self) -> None:
+        res = resolve_input("https://www.apkmirror.com/apk/whatsapp-inc/whatsapp/")
+        self.assertIsNone(res.detected_source)
+        self.assertEqual(res.unsupported_source_name, "APKMirror")
+
+    def test_pkg_at_version(self) -> None:
+        res = resolve_input("org.mozilla.fennec_fdroid@161.0.0")
+        self.assertEqual(res.package_id, "org.mozilla.fennec_fdroid")
+        self.assertEqual(res.version, "161.0.0")
+        self.assertIsNone(res.detected_source)
+
+    def test_conflicting_version_raises(self) -> None:
+        with self.assertRaises(GrapkValidationError):
+            resolve_input("org.mozilla.fennec_fdroid@161.0.0", explicit_version="160.0.0")
+
+    def test_plain_query(self) -> None:
+        res = resolve_input("Spotify")
+        self.assertIsNone(res.package_id)
+        self.assertEqual(res.query, "Spotify")
+        self.assertTrue(res.is_query)
+
+    def test_empty_rejected(self) -> None:
+        with self.assertRaises(GrapkValidationError):
+            resolve_input("   ")
+
+
+if __name__ == "__main__":
+    unittest.main()
