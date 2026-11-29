@@ -42,8 +42,24 @@ Claude Code: ~/.claude/skills/grapk, Codex: ~/.codex/skills/grapk, Cursor: ~/.cu
 Clone to a temp folder, copy skills/grapk there, run `grapk.py doctor`, and ask me before installing goopdl or apkeep if either is missing.
 ```
 
+### Any agent, with the skills CLI
+
+```bash
+npx skills add yusriltakeuchi/grapk
+```
+
+Detects installed agents (Antigravity, Claude Code, Codex, Cursor, and more). Add `-g` to install globally.
+
+### Claude Code, as a plugin
+
+```text
+/plugin install grapk --marketplace yusriltakeuchi/grapk
+```
+
+On Claude Code older than 2.1.275, run `/plugin marketplace add yusriltakeuchi/grapk`, then `/plugin install grapk@grapk`.
+
 <details>
-<summary><strong>Or install manually (engines, skill paths, and plugin)</strong></summary>
+<summary><strong>Or install manually (engines, skill paths, and Antigravity plugin)</strong></summary>
 
 1. **Install the native engines**:
 

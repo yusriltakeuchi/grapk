@@ -5,6 +5,7 @@
   "author": {
     "name": "Grapk Contributors"
   },
+  "repository": "https://github.com/yusriltakeuchi/grapk",
   "license": "MIT",
   "keywords": [
     "android",
