@@ -390,15 +390,36 @@ class ApkeepAdapter:
         if not raw:
             return []
 
-        if source == SOURCE_F_DROID or raw.startswith(("[", "{")):
+        json_candidate = raw
+        if "{" in raw and not raw.startswith(("[", "{")):
+            json_candidate = raw[raw.find("{"):]
+
+        if source == SOURCE_F_DROID or json_candidate.startswith(("[", "{")):
             try:
-                parsed = json.loads(raw)
-                items = parsed.get("versions", parsed) if isinstance(parsed, dict) else parsed
+                parsed = json.loads(json_candidate)
+                items: Any = None
+                reverse_ascending = False
+                if isinstance(parsed, dict):
+                    if "versions" in parsed and isinstance(parsed["versions"], list):
+                        items = parsed["versions"]
+                    elif isinstance(parsed.get("apps"), dict):
+                        for app_data in parsed["apps"].values():
+                            if isinstance(app_data, dict) and isinstance(app_data.get("available_versions"), list):
+                                items = app_data["available_versions"]
+                                reverse_ascending = True
+                                break
+                elif isinstance(parsed, list):
+                    items = parsed
+
                 if isinstance(items, list):
                     results: List[Dict[str, Any]] = []
                     for entry in items:
                         if isinstance(entry, dict):
-                            v_name = entry.get("version_name") or entry.get("versionName") or entry.get("version")
+                            v_name = (
+                                entry.get("version_name")
+                                or entry.get("versionName")
+                                or entry.get("version")
+                            )
                             v_code = entry.get("version_code") or entry.get("versionCode")
                             results.append(
                                 {
@@ -408,6 +429,8 @@ class ApkeepAdapter:
                             )
                         else:
                             results.append({"version_name": str(entry), "version_code": None})
+                    if reverse_ascending:
+                        results.reverse()
                     return results
             except json.JSONDecodeError:
                 pass
@@ -430,6 +453,23 @@ class ApkeepAdapter:
             return GrapkTransientError(
                 f"apkeep timed out during {action} on {source}.",
                 hint="Retry later or check network connectivity.",
+            )
+        if "panicked at" in low or res.returncode == 101:
+            url_match = re.search(r'url:\s*"([^"]+)"', combined)
+            msg_match = re.search(r'message:\s*"([^"]+)"', combined)
+            endpoint = url_match.group(1) if url_match else source
+            detail = msg_match.group(1) if msg_match else "upstream request error"
+            if any(tok in low for tok in ("host name mismatch", "certificate", "tls", "ssl")):
+                return GrapkExecutionError(
+                    f"apkeep crashed while contacting {source} ({endpoint}): TLS/certificate error ({detail}).",
+                    hint=(
+                        f"The {source} endpoint failed TLS verification (possibly blocked, intercepted, or misconfigured on the CDN/network). "
+                        "Check your network/DNS or use Google Play / F-Droid instead."
+                    ),
+                )
+            return GrapkTransientError(
+                f"apkeep crashed during {action} on {source} ({endpoint}): {detail}.",
+                hint="Retry later or switch to another supported source if the upstream endpoint remains unreachable.",
             )
         if "invalid value" in low and "download-source" in low:
             return GrapkRoutingError(

@@ -82,6 +82,23 @@ class TestGoopdlAdapter(unittest.TestCase):
         self.assertEqual(info["rating"], "4.8")
         self.assertEqual(info["downloads"], "10,000+")
 
+    def test_info_raw_with_pool_prefix_lines_and_empty_not_found(self) -> None:
+        prefixed = (
+            "  Pool [default]: 3/5 valid — fetching 2 more...\n"
+            "  Authenticated with profile: Google Pixel 9a\n"
+            '{"package_name": "org.localsend.localsend_app", "title": "LocalSend", "version": "1.19.0"}\n'
+        )
+        runner = FakeRunner([ProcessOutput(["goopdl"], 0, prefixed, "")])
+        adapter = GoopdlAdapter(binary="/usr/bin/goopdl", runner=runner)
+        info = adapter.info("org.localsend.localsend_app")
+        self.assertEqual(info["name"], "LocalSend")
+        self.assertEqual(info["version_name"], "1.19.0")
+
+        runner_empty = FakeRunner([ProcessOutput(["goopdl"], 0, "{}\n", "")])
+        adapter_empty = GoopdlAdapter(binary="/usr/bin/goopdl", runner=runner_empty)
+        with self.assertRaises(GrapkNotFoundError):
+            adapter_empty.info("com.nonexistent.fakeapp")
+
     def test_inspect_delivery_json(self) -> None:
         raw = (FIXTURES_DIR / "goopdl_inspect_delivery.json").read_text(encoding="utf-8")
         runner = FakeRunner([ProcessOutput(["goopdl"], 0, raw, "")])

@@ -87,6 +87,61 @@ class TestCLI(unittest.TestCase):
         self.assertEqual(payload["engine"], "goopdl")
         self.assertEqual(payload["results"][0]["package_id"], "com.spotify.music")
 
+    def test_fdroid_search_human_and_json_preserve_source_dict(self) -> None:
+        def fake_runner(argv: list[str], **kwargs: object) -> ProcessOutput:
+            return ProcessOutput(argv, 0, "[possible values: apk-pure, f-droid]", "")
+
+        fdroid_payload = {
+            "apps": [
+                {
+                    "name": "Fennec F-Droid",
+                    "summary": "Browse the web",
+                    "url": "https://f-droid.org/en/packages/org.mozilla.fennec_fdroid",
+                }
+            ]
+        }
+        apkeep = ApkeepAdapter(
+            binary="/opt/homebrew/bin/apkeep",
+            runner=fake_runner,
+            http_getter=lambda url, timeout=15: fdroid_payload,
+        )
+        buf_human = io.StringIO()
+        with redirect_stdout(buf_human):
+            rc = main(
+                ["search", "Firefox", "--source", "f-droid"],
+                goopdl=GoopdlAdapter(binary="/usr/bin/goopdl", runner=fake_runner),
+                apkeep=apkeep,
+            )
+        self.assertEqual(rc, 0)
+        self.assertIn("Search Source: F-Droid (Engine: apkeep)", buf_human.getvalue())
+        self.assertIn("org.mozilla.fennec_fdroid", buf_human.getvalue())
+
+        buf_json = io.StringIO()
+        with redirect_stdout(buf_json):
+            rc_json = main(
+                ["search", "Firefox", "--source", "f-droid", "--json"],
+                goopdl=GoopdlAdapter(binary="/usr/bin/goopdl", runner=fake_runner),
+                apkeep=apkeep,
+            )
+        self.assertEqual(rc_json, 0)
+        parsed = json.loads(buf_json.getvalue())
+        self.assertEqual(parsed["source"], {"id": "f-droid", "name": "F-Droid"})
+
+    def test_apkpure_search_human_reports_limitation_cleanly(self) -> None:
+        def fake_runner(argv: list[str], **kwargs: object) -> ProcessOutput:
+            return ProcessOutput(argv, 0, "[possible values: apk-pure, f-droid]", "")
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = main(
+                ["search", "VLC", "--source", "apk-pure"],
+                goopdl=GoopdlAdapter(binary="/usr/bin/goopdl", runner=fake_runner),
+                apkeep=ApkeepAdapter(binary="/opt/homebrew/bin/apkeep", runner=fake_runner),
+            )
+        self.assertEqual(rc, 0)
+        self.assertIn("Search Source: APKPure (Engine: apkeep)", buf.getvalue())
+        self.assertIn("Limitation:", buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

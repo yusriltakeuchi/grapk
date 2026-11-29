@@ -214,11 +214,16 @@ def _handle_command(
                 "tool": "Grapk",
                 "command": "search",
                 "status": "ok" if search_res["supported"] else "unsupported",
+                "supported": search_res["supported"],
                 "source": {"id": routing.source_id, "name": routing.source_name},
                 "engine": routing.engine,
                 "query": args.query,
-                **search_res,
+                "results": search_res["results"],
             }
+            if "discovery_method" in search_res:
+                payload["discovery_method"] = search_res["discovery_method"]
+            if "message" in search_res:
+                payload["message"] = search_res["message"]
         if args.json:
             emit_json(payload)
         else:
@@ -358,6 +363,8 @@ def _handle_command(
         else:
             print(f"Versions for {resolved.package_id} ({routing.source_name} via {routing.engine})")
             if "versions" in payload:
+                if not payload["versions"]:
+                    print("- No versions reported.")
                 for v in payload["versions"]:
                     vc = f" ({v['version_code']})" if v.get("version_code") else ""
                     print(f"- {v.get('version_name')}{vc}")

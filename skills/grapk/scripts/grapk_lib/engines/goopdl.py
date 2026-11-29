@@ -42,6 +42,18 @@ def _strip_ansi(text: str) -> str:
     return _ANSI_RE.sub("", text or "")
 
 
+def _extract_json_object(clean_text: str) -> Optional[Dict[str, Any]]:
+    """Extract the first JSON object even if goopdl printed pool/auth lines before it."""
+    start = clean_text.find("{")
+    if start == -1:
+        return None
+    try:
+        parsed, _ = json.JSONDecoder().raw_decode(clean_text, start)
+    except json.JSONDecodeError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 def _split_rich_row(line: str) -> List[str]:
     stripped = line.strip()
     if not (stripped.startswith("│") and stripped.endswith("│")):
@@ -208,11 +220,15 @@ class GoopdlAdapter:
             raise self._map_error(res, f"info {pkg}")
 
         clean = _strip_ansi(res.stdout).strip()
-        try:
-            raw = json.loads(clean)
+        raw = _extract_json_object(clean)
+        if raw is not None:
+            if not raw:
+                raise GrapkNotFoundError(
+                    f"Application '{pkg}' was not found on Google Play.",
+                    hint="Verify the exact package ID or search by application name first.",
+                )
             return self._normalize_raw_info(pkg, raw)
-        except json.JSONDecodeError:
-            return self._parse_table_info(pkg, clean)
+        return self._parse_table_info(pkg, clean)
 
     def _normalize_raw_info(self, package_id: str, raw: Dict[str, Any]) -> Dict[str, Any]:
         details = raw.get("details") if isinstance(raw.get("details"), dict) else {}
@@ -409,12 +425,12 @@ class GoopdlAdapter:
             raise self._map_error(res, f"inspect-delivery {pkg}")
 
         clean = _strip_ansi(res.stdout).strip()
-        try:
-            return json.loads(clean)
-        except json.JSONDecodeError as exc:
+        parsed = _extract_json_object(clean)
+        if parsed is None:
             raise GrapkExecutionError(
-                f"goopdl inspect-delivery returned non-JSON output: {exc}"
-            ) from exc
+                "goopdl inspect-delivery returned non-JSON output."
+            )
+        return parsed
 
     def build_download_argv(
         self,

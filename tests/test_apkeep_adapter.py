@@ -10,6 +10,7 @@ import _load  # noqa: F401
 from _load import FIXTURES_DIR
 from grapk_lib.engines.apkeep import ApkeepAdapter
 from grapk_lib.models import (
+    GrapkExecutionError,
     GrapkNotFoundError,
     GrapkSecurityError,
     GrapkValidationError,
@@ -54,17 +55,32 @@ class TestApkeepAdapter(unittest.TestCase):
                 ProcessOutput(
                     ["apkeep"],
                     0,
-                    '[{"version_name": "161.0.0", "version_code": 1610020}]',
+                    '{"source":"F-Droid","apps":{"org.mozilla.fennec_fdroid":{"available_versions":[{"version":"160.0.0"},{"version":"160.0.1"},{"version":"161.0.0"}]}}}',
                     "",
                 )
             ]
         )
         adapter = ApkeepAdapter(binary="/opt/homebrew/bin/apkeep", runner=runner)
         versions = adapter.list_versions("org.mozilla.fennec_fdroid", source="f-droid")
-        self.assertEqual(versions[0]["version_name"], "161.0.0")
+        self.assertEqual([v["version_name"] for v in versions], ["161.0.0", "160.0.1", "160.0.0"])
         self.assertIn("-d", runner.calls[0])
         self.assertIn("f-droid", runner.calls[0])
         self.assertIn("output_format=json", ",".join(runner.calls[0]))
+
+    def test_apkeep_rust_panic_tls_mismatch_mapped_cleanly(self) -> None:
+        panic_stderr = (
+            "thread 'main' (672369) panicked at src/download_sources/apkpure.rs:196:31:\n"
+            "called `Result::unwrap()` on an `Err` value: reqwest::Error { kind: Request, "
+            'url: "https://api.pureapk.com/m/v3/cms/app_version?hl=en-US&package_name=org.videolan.vlc", '
+            'source: hyper_util::client::legacy::Error(Connect, Error { code: -67602, message: "A host name mismatch has occurred." }) }\n'
+            "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+        )
+        runner = FakeRunner([ProcessOutput(["apkeep"], 101, "Versions available for org.videolan.vlc on APKPure:\n", panic_stderr)])
+        adapter = ApkeepAdapter(binary="/opt/homebrew/bin/apkeep", runner=runner)
+        with self.assertRaises(GrapkExecutionError) as ctx:
+            adapter.list_versions("org.videolan.vlc", source="apk-pure")
+        self.assertIn("TLS/certificate error", str(ctx.exception))
+        self.assertNotIn("RUST_BACKTRACE", str(ctx.exception))
 
     def test_apkpure_list_versions_does_not_require_acknowledge_dangers(self) -> None:
         runner = FakeRunner([ProcessOutput(["apkeep"], 0, "3.6.0\n3.5.4\n", "")])
