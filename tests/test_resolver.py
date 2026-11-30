@@ -7,6 +7,8 @@ import unittest
 import _load  # noqa: F401
 from grapk_lib.models import (
     GrapkValidationError,
+    SOURCE_APK_COMBO,
+    SOURCE_APK_MIRROR,
     SOURCE_APK_PURE,
     SOURCE_F_DROID,
     SOURCE_GOOGLE_PLAY,
@@ -41,10 +43,22 @@ class TestResolver(unittest.TestCase):
         self.assertEqual(res2.package_id, "com.samsung.android.app.notes")
         self.assertEqual(res2.detected_source, SOURCE_SAMSUNG)
 
+    def test_apkcombo_and_apkmirror_urls(self) -> None:
+        res_ac = resolve_input("https://apkcombo.com/whatsapp/com.whatsapp/")
+        self.assertEqual(res_ac.package_id, "com.whatsapp")
+        self.assertEqual(res_ac.detected_source, SOURCE_APK_COMBO)
+        self.assertFalse(res_ac.is_query)
+
+        res_am = resolve_input("https://www.apkmirror.com/apk/whatsapp-inc/whatsapp/")
+        self.assertIsNone(res_am.package_id)
+        self.assertEqual(res_am.detected_source, SOURCE_APK_MIRROR)
+        self.assertEqual(res_am.source_url, "https://www.apkmirror.com/apk/whatsapp-inc/whatsapp/")
+        self.assertFalse(res_am.is_query)
+
     def test_unsupported_store_url(self) -> None:
-        res = resolve_input("https://www.apkmirror.com/apk/whatsapp-inc/whatsapp/")
+        res = resolve_input("https://en.uptodown.com/android/download/example")
         self.assertIsNone(res.detected_source)
-        self.assertEqual(res.unsupported_source_name, "APKMirror")
+        self.assertEqual(res.unsupported_source_name, "Uptodown")
 
     def test_pkg_at_version(self) -> None:
         res = resolve_input("org.mozilla.fennec_fdroid@161.0.0")

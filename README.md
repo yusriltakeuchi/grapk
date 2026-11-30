@@ -134,8 +134,10 @@ Grapk never lets an AI guess which downloader to run. Routing follows a strict o
 | **APKPure** | `apk-pure` | `apkeep` (`-d apk-pure`) | No | Yes | Local SHA-256 only; requires `--acknowledge-apkpure-risk` | Blocked unless user confirms EFF malware warning |
 | **Huawei AppGallery** | `huawei-app-gallery` | `apkeep` (`-d huawei-app-gallery`) | No | Source-dependent | Local SHA-256 only | Available when advertised by installed `apkeep` (`1.0.0`) |
 | **Samsung Galaxy Store** | `samsung-galaxy-store` | `grapk` (`GrapkAdapter`) | No | Latest stub for profile | `contentSize` check + local SHA-256 / `apksigner` | Samsung & stub-approved apps — see [Samsung Galaxy Store Guide](docs/samsung-galaxy-store.md) |
+| **APKCombo** | `apk-combo` | `grapk` (`GrapkAdapter`) | Yes | Current release | `Content-Length` check + local SHA-256 / `apksigner` | Serves APK/XAPK directly via `apkcombo.com` |
+| **APKMirror** | `apk-mirror` | `grapk` (`GrapkAdapter`) | Yes | Yes *(if unblocked)* | `Content-Length` check + local SHA-256 / `apksigner` | Fails honestly if gated by Cloudflare anti-bot challenge (`403`) |
 
-Unsupported stores (APKMirror, Uptodown, Aptoide, APKCombo) are rejected explicitly. See [Supported Sources](skills/grapk/references/supported-sources.md) for the full capability matrix and [Samsung Galaxy Store Guide](docs/samsung-galaxy-store.md) for the 38 live-verified Samsung packages and device profile flags.
+Unsupported stores (Uptodown, Aptoide) are rejected explicitly. See [Supported Sources](skills/grapk/references/supported-sources.md) for the full capability matrix and [Samsung Galaxy Store Guide](docs/samsung-galaxy-store.md) for the 38 live-verified Samsung packages and device profile flags.
 
 ## Split packaging
 

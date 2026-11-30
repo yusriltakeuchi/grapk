@@ -10,6 +10,8 @@ from grapk_lib.models import (
     ENGINE_GOOPDL,
     ENGINE_GRAPK,
     GrapkRoutingError,
+    SOURCE_APK_COMBO,
+    SOURCE_APK_MIRROR,
     SOURCE_APK_PURE,
     SOURCE_F_DROID,
     SOURCE_GOOGLE_PLAY,
@@ -66,7 +68,7 @@ class TestRouter(unittest.TestCase):
     def test_unsupported_source_rejected(self) -> None:
         res = resolve_input("com.example.app")
         with self.assertRaises(GrapkRoutingError):
-            route_request(res, explicit_source="apkmirror")
+            route_request(res, explicit_source="uptodown")
 
     def test_unsupported_url_rejected(self) -> None:
         res = resolve_input("https://en.uptodown.com/android/download/example")
@@ -98,6 +100,15 @@ class TestRouter(unittest.TestCase):
         dec_alias = route_request(resolve_input("com.sec.android.app.sbrowser"), explicit_source="samsung")
         self.assertEqual(dec_alias.source_id, SOURCE_SAMSUNG)
         self.assertEqual(dec_alias.engine, ENGINE_GRAPK)
+
+    def test_apkcombo_and_apkmirror_route_to_grapk_adapter(self) -> None:
+        dec_ac = route_request(resolve_input("https://apkcombo.com/whatsapp/com.whatsapp/"))
+        self.assertEqual(dec_ac.source_id, SOURCE_APK_COMBO)
+        self.assertEqual(dec_ac.engine, ENGINE_GRAPK)
+
+        dec_am = route_request(resolve_input("https://www.apkmirror.com/apk/whatsapp-inc/whatsapp/"))
+        self.assertEqual(dec_am.source_id, SOURCE_APK_MIRROR)
+        self.assertEqual(dec_am.engine, ENGINE_GRAPK)
 
 
 if __name__ == "__main__":

@@ -86,3 +86,11 @@ Verified against `apkeep 1.0.0` ([EFForg/apkeep](https://github.com/EFForg/apkee
 - **Defaults & Overrides**: `model=SM-S928B` (`--device-model` / `GRAPK_SAMSUNG_MODEL`), `sdk=34` (`--sdk` / `GRAPK_SAMSUNG_SDK`), `csc=DBT` (`--csc` / `GRAPK_SAMSUNG_CSC` or mapped from `--country`).
 - **ABI Mapping**: `arm64`/`x86_64` -> `abiType=64`, `armv7`/`x86` -> `abiType=32` (`tv` rejected cleanly).
 - **Verification**: Enforces exact byte-length match against Samsung's `<contentSize>`, computes local SHA-256, and runs optional `aapt2`/`apksigner` inspection.
+
+### Built-in Provider: `APKComboProvider` (`apk-combo`)
+- Uses `https://apkcombo.com` (`/search/<q>`, `/app/<pkg>/` -> `/download/apk` form POST `soqplay_download_file` -> `303` redirect to `dl.dlapk.net`).
+- Supports search, metadata/current version inspection, and direct `.apk` / `.xapk` downloads with `Content-Length` verification.
+
+### Built-in Provider: `APKMirrorProvider` (`apk-mirror`)
+- Clean-room HTML parser for `https://www.apkmirror.com` (`?post_type=app_release&searchtype=app&s=`, `.variants-table`, `a.downloadButton`, `.card-with-tabs` final download link).
+- Detects Cloudflare anti-bot challenges (`HTTP 403` / `Cf-Mitigated: challenge`) and fails honestly with `GrapkExecutionError` without bypassing.

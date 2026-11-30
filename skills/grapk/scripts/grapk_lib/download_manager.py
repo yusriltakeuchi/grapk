@@ -8,6 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
+from urllib.parse import urlparse
 
 from .engines.apkeep import ApkeepAdapter
 from .engines.goopdl import GoopdlAdapter
@@ -171,11 +172,18 @@ class DownloadManager:
             allow_apkeep_google_play_fallback=allow_apkeep_google_play_fallback,
         )
 
-        if not resolved.package_id:
+        target_ref = resolved.package_id or (
+            resolved.source_url if routing.engine == ENGINE_GRAPK else None
+        )
+        if not target_ref or resolved.is_query:
             raise GrapkValidationError(
                 f"Cannot download from query {target!r} directly without a resolved package ID.",
                 hint=f"Run `grapk.py search {target!r}` first to confirm the exact package ID.",
             )
+
+        folder_pkg = resolved.package_id or safe_subdir_name(
+            urlparse(resolved.source_url or target).path.strip("/").replace("/", "_")
+        )
 
         # Enforce mandatory security gates up front before allocating directories or hitting engines.
         if routing.source_id == SOURCE_APK_PURE and not acknowledge_apkpure_risk:
@@ -193,7 +201,7 @@ class DownloadManager:
         eff_arch, arch_defaulted, arch_note = self.resolve_effective_arch(arch)
         dest_root = sanitize_output_dir(output_root)
 
-        app_name = resolved.package_id
+        app_name = resolved.package_id or folder_pkg
         version_name = resolved.version or "latest"
         version_code = resolved.version if (resolved.version and resolved.version.isdigit()) else "unknown"
         warnings: List[str] = []
@@ -219,7 +227,7 @@ class DownloadManager:
         elif routing.engine == ENGINE_GRAPK:
             try:
                 info_data = self.grapk.info(
-                    resolved.package_id,
+                    target_ref,
                     source=routing.source_id,
                     arch=eff_arch,
                     country=country,
@@ -242,7 +250,7 @@ class DownloadManager:
         download_dir = allocate_download_dir(
             dest_root,
             source_id=routing.source_id,
-            package_id=resolved.package_id,
+            package_id=folder_pkg,
             version_label=folder_label,
         )
 
@@ -276,7 +284,7 @@ class DownloadManager:
         elif routing.engine == ENGINE_GRAPK:
             engine_meta = self._run_with_transient_retry(
                 lambda: self.grapk.download(
-                    resolved.package_id,
+                    target_ref,
                     source=routing.source_id,
                     output_dir=download_dir,
                     version=resolved.version,
@@ -314,17 +322,20 @@ class DownloadManager:
         )
 
         # Refine version fields from optional APK inspection or goopdl filenames if still unknown.
+        effective_pkg_id = resolved.package_id or folder_pkg
         if verification.apk_inspection and isinstance(
             verification.apk_inspection.get("metadata"), dict
         ):
             meta = verification.apk_inspection["metadata"]
+            if not resolved.package_id and meta.get("package_name"):
+                effective_pkg_id = str(meta["package_name"])
             if version_code == "unknown" and meta.get("version_code"):
                 version_code = str(meta["version_code"])
             if version_name == "latest" and meta.get("version_name"):
                 version_name = str(meta["version_name"])
 
         if version_code == "unknown":
-            vc_pattern = re.compile(rf"^{re.escape(resolved.package_id)}-(\d+)(?:-|\.)")
+            vc_pattern = re.compile(rf"^{re.escape(effective_pkg_id)}-(\d+)(?:-|\.)")
             for art in artifacts:
                 m = vc_pattern.match(art.name)
                 if m:
@@ -333,7 +344,7 @@ class DownloadManager:
 
         artifacts, verification, pkg_warnings = apply_packaging_mode(
             packaging_mode=packaging_mode,
-            package_id=resolved.package_id,
+            package_id=effective_pkg_id,
             version_label=folder_label,
             output_dir=download_dir,
             artifacts=artifacts,
@@ -353,7 +364,7 @@ class DownloadManager:
         result = DownloadResult(
             success=True,
             application_name=app_name,
-            package_id=resolved.package_id,
+            package_id=effective_pkg_id,
             source_id=routing.source_id,
             source_name=routing.source_name,
             engine=routing.engine,

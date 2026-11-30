@@ -2,19 +2,25 @@
 
 from __future__ import annotations
 
+import html as html_lib
+import http.cookiejar
 import os
+import re
 import shutil
 import tempfile
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
-from urllib.parse import ParseResult, parse_qs, urlencode, urlparse
+from urllib.parse import ParseResult, parse_qs, quote, unquote, urlencode, urljoin, urlparse
 
 from .. import __version__
 from ..models import (
+    APKEEP_ARCH_MAP,
+    GrapkExecutionError,
     GrapkIntegrityError,
     GrapkNotFoundError,
     GrapkRateLimitError,
@@ -22,6 +28,8 @@ from ..models import (
     GrapkSecurityError,
     GrapkTransientError,
     GrapkValidationError,
+    SOURCE_APK_COMBO,
+    SOURCE_APK_MIRROR,
     SOURCE_SAMSUNG,
 )
 from ..process import (
@@ -59,8 +67,186 @@ _SAMSUNG_ARCH_TO_ABI_TYPE: Dict[str, str] = {
 
 _MODEL_RE_CHARS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.")
 
+DEFAULT_BROWSER_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
 TextFetcher = Callable[[str, int], str]
 BinaryDownloader = Callable[[str, Path, int], Path]
+
+
+@dataclass
+class WebResponse:
+    """Captured HTTP response for cookie-aware custom providers."""
+
+    status: int
+    url: str
+    headers: Dict[str, str]
+    text: str
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> None:
+        return None
+
+
+def _lower_headers(raw_headers: Any) -> Dict[str, str]:
+    if not raw_headers:
+        return {}
+    return {str(k).lower(): str(v) for k, v in raw_headers.items()}
+
+
+def _is_cloudflare_challenge(status: int, headers: Dict[str, str], text: str) -> bool:
+    low_text = (text or "").lower()
+    if headers.get("cf-mitigated", "").lower() == "challenge":
+        return True
+    if "challenges.cloudflare.com" in low_text:
+        return True
+    if "enable javascript and cookies to continue" in low_text:
+        return True
+    if status == 403 and "just a moment..." in low_text and "cloudflare" in headers.get("server", "").lower():
+        return True
+    return False
+
+
+def _raise_if_cloudflare_blocked(source_name: str, url: str, status: int, headers: Dict[str, str], text: str) -> None:
+    if _is_cloudflare_challenge(status, headers, text):
+        raise GrapkExecutionError(
+            f"{source_name} blocked the request with a Cloudflare anti-bot challenge (HTTP {status}). "
+            "Automated challenge bypass is disabled.",
+            hint=f"Open {url} manually in your browser, or use Google Play / F-Droid / APKCombo instead.",
+        )
+
+
+def _strip_tags(fragment: str) -> str:
+    clean = re.sub(r"<[^>]+>", " ", fragment or "")
+    return re.sub(r"\s+", " ", html_lib.unescape(clean)).strip()
+
+
+def _extract_content_disposition_filename(headers: Dict[str, str]) -> Optional[str]:
+    cd = headers.get("content-disposition") or ""
+    if not cd:
+        return None
+    m_star = re.search(r"filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;\r\n]+)", cd)
+    if m_star:
+        name = Path(unquote(m_star.group(1).strip().strip('"\''))).name
+        return name or None
+    m = re.search(r'filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\r\n]+)', cd)
+    if m:
+        raw = (m.group(1) or m.group(2) or "").strip().strip('"\'')
+        name = Path(raw).name
+        return name or None
+    return None
+
+
+class WebClient:
+    """Cookie-aware HTTPS client for custom store providers (no anti-bot bypass)."""
+
+    def __init__(self, *, user_agent: str = DEFAULT_BROWSER_UA) -> None:
+        self._user_agent = user_agent
+        self._cookies = http.cookiejar.CookieJar()
+        self._opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self._cookies))
+        self._no_redirect_opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(self._cookies),
+            _NoRedirectHandler(),
+        )
+
+    def request(
+        self,
+        url: str,
+        *,
+        method: str = "GET",
+        data: Optional[bytes] = None,
+        headers: Optional[Dict[str, str]] = None,
+        follow_redirects: bool = True,
+        timeout: int = 20,
+        source_name: str = "Custom source",
+    ) -> WebResponse:
+        if not url.startswith("https://"):
+            raise GrapkSecurityError(f"Refusing non-HTTPS custom source URL: {url}")
+
+        req_headers = {
+            "User-Agent": self._user_agent,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+        }
+        if headers:
+            req_headers.update(headers)
+
+        req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
+        opener = self._opener if follow_redirects else self._no_redirect_opener
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                body = resp.read().decode("utf-8", errors="replace")
+                hdrs = _lower_headers(resp.headers)
+                _raise_if_cloudflare_blocked(source_name, url, resp.status, hdrs, body)
+                return WebResponse(status=resp.status, url=resp.geturl(), headers=hdrs, text=body)
+        except urllib.error.HTTPError as exc:
+            hdrs = _lower_headers(exc.headers)
+            if not follow_redirects and exc.code in (301, 302, 303, 307, 308):
+                return WebResponse(status=exc.code, url=hdrs.get("location", url), headers=hdrs, text="")
+            body = exc.read().decode("utf-8", errors="replace")
+            _raise_if_cloudflare_blocked(source_name, url, exc.code, hdrs, body)
+            if exc.code == 429:
+                raise GrapkRateLimitError(
+                    f"{source_name} rate-limited the request (HTTP 429).",
+                    hint="Wait before retrying.",
+                ) from exc
+            if exc.code == 404:
+                raise GrapkNotFoundError(
+                    f"Resource not found on {source_name} (HTTP 404): {url}."
+                ) from exc
+            raise GrapkTransientError(
+                f"{source_name} returned HTTP {exc.code} for {url}: {exc.reason}"
+            ) from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise GrapkTransientError(
+                f"Network error contacting {source_name} ({url}): {exc}",
+                hint="Check your internet connection and retry.",
+            ) from exc
+
+    def download_file(
+        self,
+        url: str,
+        dest: Path,
+        *,
+        headers: Optional[Dict[str, str]] = None,
+        timeout: int = 300,
+        source_name: str = "Custom source",
+    ) -> Tuple[Path, Dict[str, str]]:
+        if not url.startswith("https://"):
+            raise GrapkSecurityError(f"Refusing non-HTTPS APK download URL: {url}")
+
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        req_headers = {"User-Agent": self._user_agent}
+        if headers:
+            req_headers.update(headers)
+        req = urllib.request.Request(url, headers=req_headers)
+        try:
+            with self._opener.open(req, timeout=timeout) as resp:
+                hdrs = _lower_headers(resp.headers)
+                with open(dest, "wb") as handle:
+                    shutil.copyfileobj(resp, handle, length=1024 * 64)
+                return dest, hdrs
+        except urllib.error.HTTPError as exc:
+            dest.unlink(missing_ok=True)
+            hdrs = _lower_headers(exc.headers)
+            body = exc.read(2048).decode("utf-8", errors="replace")
+            _raise_if_cloudflare_blocked(source_name, url, exc.code, hdrs, body)
+            if exc.code == 429:
+                raise GrapkRateLimitError(f"{source_name} rate-limited the download (HTTP 429).") from exc
+            if exc.code == 404:
+                raise GrapkNotFoundError(f"Download URL returned HTTP 404 on {source_name}.") from exc
+            raise GrapkTransientError(
+                f"{source_name} failed download with HTTP {exc.code}: {exc.reason}"
+            ) from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            dest.unlink(missing_ok=True)
+            raise GrapkTransientError(
+                f"Network error downloading from {source_name}: {exc}",
+                hint="Check your internet connection and retry.",
+            ) from exc
 
 
 def default_fetch_text(url: str, timeout: int = 20) -> str:
@@ -473,6 +659,542 @@ class SamsungGalaxyStoreProvider(GrapkSourceProvider):
         }
 
 
+class APKComboProvider(GrapkSourceProvider):
+    """Provider for APKCombo (`https://apkcombo.com`) supporting search, metadata, and APK/XAPK download."""
+
+    source_id = SOURCE_APK_COMBO
+    display_name = "APKCombo"
+    aliases = (SOURCE_APK_COMBO, "apkcombo", "apk_combo")
+    url_hosts = ("apkcombo.com", "apkcombo.app")
+    supports_search = True
+    _BASE_URL = "https://apkcombo.com"
+
+    def __init__(self, *, web_client: Optional[WebClient] = None) -> None:
+        self._web = web_client or WebClient()
+
+    def _normalize_app_url(self, target: str) -> str:
+        clean = (target or "").strip()
+        if clean.startswith(("http://", "https://")):
+            parsed = urlparse(clean)
+            path = parsed.path or "/"
+            if "/download/" in path:
+                return f"{self._BASE_URL}{path}"
+            return f"{self._BASE_URL}{path.rstrip('/')}/download/apk"
+        pkg = validate_package_id(clean)
+        resp = self._web.request(f"{self._BASE_URL}/app/{pkg}/", source_name=self.display_name)
+        canonical = resp.url.rstrip("/")
+        if canonical.endswith("/download/apk"):
+            return canonical
+        return f"{canonical}/download/apk"
+
+    def search(self, query: str, *, limit: int = 10, **kwargs: Any) -> Dict[str, Any]:
+        clean_query = (query or "").strip()
+        if not clean_query:
+            raise GrapkValidationError("Search query cannot be empty.")
+        url = f"{self._BASE_URL}/search/{quote(clean_query)}"
+        resp = self._web.request(url, source_name=self.display_name)
+        sec_match = re.search(r'<section class="akx-results"[^>]*>(.*?)</section>', resp.text, re.S)
+        section_html = sec_match.group(1) if sec_match else resp.text
+
+        results: List[Dict[str, Any]] = []
+        seen = set()
+        row_pattern = re.compile(
+            r'<a\s+class="akx-row__t"\s+href="([^"]+/([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)/?)"[^>]*>(.*?)</a>',
+            re.S,
+        )
+        for match in row_pattern.finditer(section_html):
+            href, pkg, inner = match.groups()
+            if pkg in seen:
+                continue
+            seen.add(pkg)
+            name_m = re.search(r'<span\s+class="akx-row__n"[^>]*>(.*?)</span>', inner, re.S)
+            meta_m = re.search(r'<span\s+class="akx-row__m"[^>]*>(.*?)</span>', inner, re.S)
+            title = _strip_tags(name_m.group(1)) if name_m else pkg
+            subtitle = _strip_tags(meta_m.group(1)) if meta_m else None
+            store_url = href if href.startswith("https://") else urljoin(self._BASE_URL, href)
+            results.append(
+                {
+                    "rank": len(results) + 1,
+                    "title": title,
+                    "package_id": pkg,
+                    "developer": subtitle,
+                    "store_url": store_url,
+                }
+            )
+            if len(results) >= max(1, min(int(limit), 50)):
+                break
+
+        return {
+            "supported": True,
+            "source": self.source_id,
+            "results": results,
+            "discovery_method": "APKCombo web search (apkcombo.com)",
+        }
+
+    def _fetch_download_metadata(self, target: str) -> Dict[str, Any]:
+        dl_page_url = self._normalize_app_url(target)
+        resp = self._web.request(dl_page_url, source_name=self.display_name)
+        html = resp.text
+
+        token_m = re.search(r'name="soqplay_download_file"\s+value="([^"]+)"', html)
+        if not token_m:
+            raise GrapkNotFoundError(
+                f"No downloadable APK/XAPK form found on APKCombo for {target!r}.",
+                hint="Verify the package ID exists on apkcombo.com.",
+            )
+
+        pkg_m = re.search(r"/([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)/download", urlparse(resp.url).path)
+        pkg = pkg_m.group(1) if pkg_m else (target if PACKAGE_ID_RE.match(target) else "unknown.package")
+
+        name_block = re.search(r'<span\s+id="ak-dlrow-name">(.*?)</span>', html, re.S)
+        ver_m = re.search(r"<bdi[^>]*>(.*?)</bdi>", name_block.group(1), re.S) if name_block else None
+        version_name = _strip_tags(ver_m.group(1)) if ver_m else None
+        app_name = pkg
+        if name_block:
+            raw_title = re.sub(r"<bdi[^>]*>.*?</bdi>", "", name_block.group(1), flags=re.S)
+            cleaned_title = _strip_tags(raw_title)
+            if cleaned_title:
+                app_name = cleaned_title
+
+        badge_m = re.search(r'<span\s+class="ak-badge">([^<]+)</span>', html)
+        pkg_format = _strip_tags(badge_m.group(1)).upper() if badge_m else "APK"
+
+        arch_m = re.search(r'<p\s+class="ak-dlpanel__arch"[^>]*>(.*?)</p>', html, re.S)
+        archs = [a.strip() for a in _strip_tags(arch_m.group(1)).split(",") if a.strip()] if arch_m else []
+
+        meta_bdis = re.findall(r'<(?:div|span)\s+class="ak-dlrow__m"[^>]*>(.*?)</(?:div|span)>', html, re.S)
+        size_text = None
+        min_android = None
+        if meta_bdis:
+            bdis = [_strip_tags(b) for b in re.findall(r"<bdi[^>]*>(.*?)</bdi>", meta_bdis[0], re.S)]
+            if bdis:
+                size_text = bdis[0]
+            if len(bdis) > 1:
+                min_android = bdis[1]
+
+        return {
+            "package_id": pkg,
+            "name": app_name,
+            "version_name": version_name,
+            "version_code": None,
+            "package_format": pkg_format,
+            "architectures": archs,
+            "size_text": size_text,
+            "min_android": min_android,
+            "download_page_url": resp.url,
+            "form_token": token_m.group(1),
+            "store_url": resp.url.rsplit("/download/", 1)[0] + "/",
+        }
+
+    def info(self, package_id: str, **kwargs: Any) -> Dict[str, Any]:
+        meta = self._fetch_download_metadata(package_id)
+        return {
+            "package_id": meta["package_id"],
+            "name": meta["name"],
+            "developer": None,
+            "version_name": meta["version_name"],
+            "version_code": None,
+            "package_format": meta["package_format"],
+            "architectures": meta["architectures"],
+            "size_text": meta["size_text"],
+            "min_android": meta["min_android"],
+            "rating": None,
+            "downloads": None,
+            "store_url": meta["store_url"],
+            "versions": [{"version_name": meta["version_name"], "version_code": None}]
+            if meta["version_name"]
+            else [],
+            "metadata_note": (
+                f"APKCombo provides the latest {meta['package_format']} build ({meta['size_text'] or 'unknown size'}) "
+                "without publisher digest verification."
+            ),
+        }
+
+    def list_versions(self, package_id: str, **kwargs: Any) -> List[Dict[str, Any]]:
+        meta = self._fetch_download_metadata(package_id)
+        if not meta["version_name"]:
+            return []
+        return [{"version_name": meta["version_name"], "version_code": None}]
+
+    def download(self, package_id: str, *, output_dir: Path, **kwargs: Any) -> Dict[str, Any]:
+        arch = kwargs.get("arch")
+        if arch:
+            norm_arch = arch.strip().lower()
+            if norm_arch == "tv":
+                raise GrapkValidationError(
+                    "Architecture 'tv' is a Google Play/goopdl device profile and is not supported by APKCombo.",
+                    hint="Use arm64, armv7, x86, or x86_64.",
+                )
+            if norm_arch not in APKEEP_ARCH_MAP:
+                raise GrapkValidationError(f"Unsupported architecture {arch!r} for APKCombo.")
+
+        meta = self._fetch_download_metadata(package_id)
+        requested_version = kwargs.get("version")
+        if requested_version and meta["version_name"] and str(requested_version) != str(meta["version_name"]):
+            raise GrapkNotFoundError(
+                f"Requested version {requested_version!r} is unavailable on APKCombo "
+                f"(current available: {meta['version_name']}).",
+                hint="Omit --version to download the current APKCombo release.",
+            )
+
+        if arch and meta["architectures"]:
+            wanted_abi = APKEEP_ARCH_MAP[arch.strip().lower()]
+            avail_low = [a.lower() for a in meta["architectures"]]
+            if wanted_abi not in avail_low and "universal" not in avail_low and "noarch" not in avail_low:
+                raise GrapkNotFoundError(
+                    f"APKCombo build for {meta['package_id']} does not list ABI '{wanted_abi}' "
+                    f"(available: {', '.join(meta['architectures'])})."
+                )
+
+        post_data = urlencode({"soqplay_download_file": meta["form_token"]}).encode("utf-8")
+        post_resp = self._web.request(
+            meta["download_page_url"],
+            method="POST",
+            data=post_data,
+            headers={
+                "Referer": meta["download_page_url"],
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+            follow_redirects=False,
+            source_name=self.display_name,
+        )
+        redirect_url = post_resp.headers.get("location") or (
+            post_resp.url if post_resp.status in (301, 302, 303, 307, 308) else ""
+        )
+        if not redirect_url:
+            raise GrapkExecutionError(
+                f"APKCombo did not return a download redirect for {meta['package_id']} (HTTP {post_resp.status})."
+            )
+        final_url = urljoin(meta["download_page_url"], redirect_url)
+
+        output_dir.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix=".apkcombo_", suffix=".tmp", dir=str(output_dir))
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+
+        try:
+            _, dl_headers = self._web.download_file(
+                final_url,
+                tmp_path,
+                headers={"Referer": meta["download_page_url"]},
+                timeout=int(kwargs.get("timeout") or 300),
+                source_name=self.display_name,
+            )
+            actual_size = tmp_path.stat().st_size if tmp_path.is_file() else 0
+            if actual_size <= 0:
+                raise GrapkIntegrityError(f"Downloaded file from APKCombo for {meta['package_id']} is empty (0 bytes).")
+            expected_len_raw = dl_headers.get("content-length")
+            if expected_len_raw and expected_len_raw.isdigit():
+                expected_len = int(expected_len_raw)
+                if expected_len > 0 and actual_size != expected_len:
+                    raise GrapkIntegrityError(
+                        f"Incomplete APKCombo download for {meta['package_id']}: "
+                        f"expected {expected_len} bytes, got {actual_size} bytes."
+                    )
+
+            cd_name = _extract_content_disposition_filename(dl_headers)
+            default_ext = "xapk" if meta["package_format"] == "XAPK" else "apk"
+            ver_tag = meta["version_name"] or "latest"
+            safe_name = cd_name or f"{meta['package_id']}-{ver_tag}.{default_ext}"
+            dest_path = output_dir / Path(safe_name).name
+            os.replace(tmp_path, dest_path)
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
+
+        return {
+            "application_name": meta["name"],
+            "version_name": meta["version_name"],
+            "version_code": None,
+            "package_format": meta["package_format"],
+            "apk_path": str(dest_path),
+        }
+
+
+class APKMirrorProvider(GrapkSourceProvider):
+    """Clean-room APKMirror provider (`https://www.apkmirror.com`) honoring Cloudflare anti-bot gates."""
+
+    source_id = SOURCE_APK_MIRROR
+    display_name = "APKMirror"
+    aliases = (SOURCE_APK_MIRROR, "apkmirror", "apk_mirror")
+    url_hosts = ("www.apkmirror.com", "apkmirror.com")
+    supports_search = True
+    _BASE_URL = "https://www.apkmirror.com"
+
+    def __init__(self, *, web_client: Optional[WebClient] = None) -> None:
+        self._web = web_client or WebClient()
+
+    def extract_package_from_url(self, parsed_url: ParseResult) -> Optional[str]:
+        # APKMirror URLs generally use /apk/<org>/<repo>/ slugs rather than reverse-domain package IDs.
+        return super().extract_package_from_url(parsed_url)
+
+    def _with_base(self, endpoint: str) -> str:
+        if endpoint.startswith(("http://", "https://")):
+            return endpoint
+        return urljoin(self._BASE_URL, endpoint)
+
+    def search(self, query: str, *, limit: int = 10, **kwargs: Any) -> Dict[str, Any]:
+        clean_query = (query or "").strip()
+        if not clean_query:
+            raise GrapkValidationError("Search query cannot be empty.")
+        url = f"{self._BASE_URL}/?post_type=app_release&searchtype=app&s={quote(clean_query)}"
+        resp = self._web.request(url, source_name=self.display_name)
+        results = self._extract_search_results(resp.text, limit=limit)
+        return {
+            "supported": True,
+            "source": self.source_id,
+            "results": results,
+            "discovery_method": "APKMirror app search (apkmirror.com)",
+        }
+
+    def _extract_search_results(self, html: str, *, limit: int = 10) -> List[Dict[str, Any]]:
+        results: List[Dict[str, Any]] = []
+        seen = set()
+        pattern = re.compile(
+            r'<a[^>]+class="[^"]*fontBlack[^"]*"[^>]+href="(/apk/[^"]+)"[^>]*>(.*?)</a>',
+            re.S,
+        )
+        for match in pattern.finditer(html):
+            href, raw_title = match.groups()
+            parts = [p for p in href.split("/") if p]
+            if len(parts) < 3 or parts[0] != "apk":
+                continue
+            repo_path = f"/apk/{parts[1]}/{parts[2]}/"
+            if repo_path in seen:
+                continue
+            seen.add(repo_path)
+            results.append(
+                {
+                    "rank": len(results) + 1,
+                    "title": _strip_tags(raw_title),
+                    "package_id": None,
+                    "repo_slug": f"{parts[1]}/{parts[2]}",
+                    "store_url": self._with_base(repo_path),
+                }
+            )
+            if len(results) >= max(1, min(int(limit), 50)):
+                break
+        return results
+
+    def _resolve_repo_url(self, target: str) -> str:
+        clean = (target or "").strip()
+        if clean.startswith(("http://", "https://")):
+            return clean
+        pkg = validate_package_id(clean)
+        search_res = self.search(pkg, limit=5)
+        items = search_res.get("results") or []
+        if not items:
+            raise GrapkNotFoundError(
+                f"Could not find {pkg!r} on APKMirror.",
+                hint="Pass the full https://www.apkmirror.com/apk/<org>/<repo>/ URL if search returns no match.",
+            )
+        return str(items[0]["store_url"])
+
+    def _extract_versions(self, html: str) -> List[Dict[str, Any]]:
+        anchor_idx = html.find('name="all_versions"')
+        if anchor_idx == -1:
+            anchor_idx = html.find("all_versions")
+        chunk = html[anchor_idx:] if anchor_idx != -1 else html
+        versions: List[Dict[str, Any]] = []
+        seen = set()
+        for match in re.finditer(
+            r'<a[^>]+class="[^"]*fontBlack[^"]*"[^>]+href="(/apk/[^"]+-release/)"[^>]*>(.*?)</a>',
+            chunk,
+            re.S,
+        ):
+            href, raw_name = match.groups()
+            if href in seen:
+                continue
+            seen.add(href)
+            name = _strip_tags(raw_name)
+            if name:
+                versions.append(
+                    {
+                        "version_name": name,
+                        "version_code": None,
+                        "url": self._with_base(href),
+                    }
+                )
+        if not versions:
+            raise GrapkNotFoundError("Could not find any versions on APKMirror page.")
+        return versions
+
+    def _extract_variants(self, html: str) -> List[Dict[str, Any]]:
+        table_idx = html.find("variants-table")
+        chunk = html[table_idx:] if table_idx != -1 else html
+        sec_end = chunk.find("</section>")
+        if sec_end != -1:
+            chunk = chunk[:sec_end]
+        rows = re.split(r'<div[^>]+class="[^"]*table-row[^"]*"[^>]*>', chunk)[1:]
+        variants: List[Dict[str, Any]] = []
+        for row in rows[1:] if len(rows) > 1 else rows:
+            cells = re.findall(r'<div[^>]+class="[^"]*table-cell[^"]*"[^>]*>(.*?)</div>', row, re.S)
+            if len(cells) < 4:
+                continue
+            href_m = re.search(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', cells[0], re.S)
+            if not href_m:
+                continue
+            href, ver_raw = href_m.groups()
+            badge_m = re.search(r"<span[^>]*>(.*?)</span>", cells[0], re.S)
+            badge_text = _strip_tags(badge_m.group(1)).upper() if badge_m else ""
+            v_type = "bundle" if "BUNDLE" in badge_text else ("apk" if "APK" in badge_text else "unknown")
+            arch_text = _strip_tags(cells[1]).lower()
+            arch_parts = [p.strip() for p in arch_text.split("+") if p.strip()] or [arch_text]
+            for arch_item in arch_parts:
+                variants.append(
+                    {
+                        "version": _strip_tags(ver_raw),
+                        "type": v_type,
+                        "arch": arch_item,
+                        "min_android": _strip_tags(cells[2]),
+                        "dpi": _strip_tags(cells[3]),
+                        "url": self._with_base(href),
+                    }
+                )
+        return variants
+
+    def _select_variant(self, variants: List[Dict[str, Any]], *, arch: Optional[str] = None) -> Dict[str, Any]:
+        if not variants:
+            raise GrapkNotFoundError("No downloadable variants found on APKMirror release page.")
+        wanted = APKEEP_ARCH_MAP.get((arch or "arm64").strip().lower(), "arm64-v8a")
+        is_univ = lambda v: v["arch"] in ("universal", "noarch")
+        matching = [v for v in variants if v["arch"] == wanted]
+        if not matching:
+            matching = [v for v in variants if is_univ(v)] or variants
+        apks = [v for v in matching if v["type"] == "apk"]
+        pool = apks or matching
+        nodpi = [v for v in pool if "nodpi" in v["dpi"].lower()]
+        return (nodpi or pool)[0]
+
+    def _extract_redirect_download_url(self, html: str) -> str:
+        m = re.search(r'<a[^>]+class="[^"]*downloadButton[^"]*"[^>]+href="([^"]+)"', html, re.S)
+        if not m:
+            m = re.search(r'<a[^>]+href="([^"]+)"[^>]+class="[^"]*downloadButton[^"]*"', html, re.S)
+        if not m:
+            raise GrapkNotFoundError("Could not find APKMirror downloadButton link on variant page.")
+        return self._with_base(html_lib.unescape(m.group(1)))
+
+    def _extract_final_download_url(self, html: str) -> str:
+        card_m = re.search(r'class="[^"]*card-with-tabs[^"]*"(.*?)</section>', html, re.S)
+        scope = card_m.group(1) if card_m else html
+        m = re.search(r'<a[^>]+href="([^"]*download\.php[^"]*)"', scope, re.S)
+        if not m:
+            m = re.search(r'class="[^"]*card-with-tabs[^"]*"[^>]*>.*?<a[^>]+href="([^"]+)"', html, re.S)
+        if not m:
+            raise GrapkNotFoundError("Could not find final APKMirror download link.")
+        return self._with_base(html_lib.unescape(m.group(1)))
+
+    def info(self, package_id: str, **kwargs: Any) -> Dict[str, Any]:
+        repo_url = self._resolve_repo_url(package_id)
+        resp = self._web.request(repo_url, source_name=self.display_name)
+        versions = self._extract_versions(resp.text)
+        top = versions[0]
+        return {
+            "package_id": package_id if PACKAGE_ID_RE.match(package_id) else None,
+            "name": top["version_name"],
+            "developer": None,
+            "version_name": top["version_name"],
+            "version_code": None,
+            "rating": None,
+            "downloads": None,
+            "store_url": repo_url,
+            "versions": [{"version_name": v["version_name"], "version_code": None} for v in versions],
+            "metadata_note": "APKMirror provides release/variant listings without Google Play digest verification.",
+        }
+
+    def list_versions(self, package_id: str, **kwargs: Any) -> List[Dict[str, Any]]:
+        repo_url = self._resolve_repo_url(package_id)
+        resp = self._web.request(repo_url, source_name=self.display_name)
+        versions = self._extract_versions(resp.text)
+        return [{"version_name": v["version_name"], "version_code": None} for v in versions]
+
+    def download(self, package_id: str, *, output_dir: Path, **kwargs: Any) -> Dict[str, Any]:
+        arch = kwargs.get("arch")
+        if arch and arch.strip().lower() == "tv":
+            raise GrapkValidationError(
+                "Architecture 'tv' is a Google Play/goopdl device profile and is not supported by APKMirror."
+            )
+
+        repo_url = self._resolve_repo_url(package_id)
+        if "-release/" in repo_url and "/apk/" in repo_url:
+            variants_url = repo_url
+            selected_ver_name = package_id
+        else:
+            repo_resp = self._web.request(repo_url, source_name=self.display_name)
+            versions = self._extract_versions(repo_resp.text)
+            requested_version = kwargs.get("version")
+            if requested_version:
+                match_ver = next(
+                    (v for v in versions if str(requested_version).lower() in v["version_name"].lower()),
+                    None,
+                )
+                if not match_ver:
+                    raise GrapkNotFoundError(
+                        f"Version {requested_version!r} was not found on APKMirror ({repo_url})."
+                    )
+                selected = match_ver
+            else:
+                stable = [
+                    v for v in versions
+                    if "alpha" not in v["version_name"].lower() and "beta" not in v["version_name"].lower()
+                ]
+                selected = (stable or versions)[0]
+            variants_url = selected["url"]
+            selected_ver_name = selected["version_name"]
+
+        var_resp = self._web.request(variants_url, follow_redirects=False, source_name=self.display_name)
+        if var_resp.status in (301, 302, 303, 307, 308) and var_resp.headers.get("location"):
+            variant_page_url = self._with_base(var_resp.headers["location"])
+        else:
+            variants = self._extract_variants(var_resp.text)
+            chosen = self._select_variant(variants, arch=arch)
+            variant_page_url = chosen["url"]
+
+        dl_btn_resp = self._web.request(variant_page_url, source_name=self.display_name)
+        redirect_dl_url = self._extract_redirect_download_url(dl_btn_resp.text)
+        final_page_resp = self._web.request(redirect_dl_url, source_name=self.display_name)
+        final_file_url = self._extract_final_download_url(final_page_resp.text)
+
+        output_dir.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix=".apkmirror_", suffix=".tmp", dir=str(output_dir))
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+
+        try:
+            _, dl_headers = self._web.download_file(
+                final_file_url,
+                tmp_path,
+                headers={"Referer": redirect_dl_url},
+                timeout=int(kwargs.get("timeout") or 300),
+                source_name=self.display_name,
+            )
+            actual_size = tmp_path.stat().st_size if tmp_path.is_file() else 0
+            if actual_size <= 0:
+                raise GrapkIntegrityError("Downloaded file from APKMirror is empty (0 bytes).")
+            expected_len_raw = dl_headers.get("content-length")
+            if expected_len_raw and expected_len_raw.isdigit():
+                expected_len = int(expected_len_raw)
+                if expected_len > 0 and actual_size != expected_len:
+                    raise GrapkIntegrityError(
+                        f"Incomplete APKMirror download: expected {expected_len} bytes, got {actual_size} bytes."
+                    )
+
+            cd_name = _extract_content_disposition_filename(dl_headers)
+            fallback_base = re.sub(r"[^A-Za-z0-9._\-]+", "_", selected_ver_name).strip("._-") or "apkmirror_app"
+            dest_path = output_dir / Path(cd_name or f"{fallback_base}.apk").name
+            os.replace(tmp_path, dest_path)
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
+
+        return {
+            "application_name": selected_ver_name,
+            "version_name": selected_ver_name,
+            "version_code": None,
+            "apk_path": str(dest_path),
+        }
+
+
 class GrapkAdapter:
     """Extensible custom multi-source engine hosting built-in & user-added store providers."""
 
@@ -482,9 +1204,11 @@ class GrapkAdapter:
         providers: Optional[Sequence[GrapkSourceProvider]] = None,
         text_fetcher: TextFetcher = default_fetch_text,
         file_downloader: BinaryDownloader = default_download_binary,
+        web_client: Optional[WebClient] = None,
     ) -> None:
         self._providers: Dict[str, GrapkSourceProvider] = {}
         self._aliases: Dict[str, str] = {}
+        client = web_client or WebClient()
 
         initial = (
             list(providers)
@@ -493,7 +1217,9 @@ class GrapkAdapter:
                 SamsungGalaxyStoreProvider(
                     text_fetcher=text_fetcher,
                     file_downloader=file_downloader,
-                )
+                ),
+                APKComboProvider(web_client=client),
+                APKMirrorProvider(web_client=client),
             ]
         )
         for provider in initial:

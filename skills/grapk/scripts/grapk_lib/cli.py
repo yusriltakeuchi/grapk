@@ -438,7 +438,10 @@ def _handle_command(
             supported_apkeep_sources=apkeep_adapter.discover_sources(),
             grapk_engine=grapk_adapter,
         )
-        if not resolved.package_id:
+        target_ref = resolved.package_id or (
+            resolved.source_url if routing.engine == ENGINE_GRAPK else None
+        )
+        if not target_ref or resolved.is_query:
             raise GrapkValidationError(
                 f"info requires a package ID or store URL, got query {args.target!r}."
             )
@@ -452,7 +455,7 @@ def _handle_command(
             )
         elif routing.engine == ENGINE_GRAPK:
             info = grapk_adapter.info(
-                resolved.package_id,
+                target_ref,
                 source=routing.source_id,
                 arch=args.arch,
                 country=args.country,
@@ -488,7 +491,10 @@ def _handle_command(
             supported_apkeep_sources=apkeep_adapter.discover_sources(),
             grapk_engine=grapk_adapter,
         )
-        if not resolved.package_id:
+        target_ref = resolved.package_id or (
+            resolved.source_url if routing.engine == ENGINE_GRAPK else None
+        )
+        if not target_ref or resolved.is_query:
             raise GrapkValidationError(f"latest requires a package ID or store URL, got {args.target!r}.")
         if routing.engine == ENGINE_GOOPDL:
             latest_data = goopdl_adapter.latest(
@@ -501,7 +507,7 @@ def _handle_command(
             )
         elif routing.engine == ENGINE_GRAPK:
             versions = grapk_adapter.list_versions(
-                resolved.package_id,
+                target_ref,
                 source=routing.source_id,
                 arch=args.arch,
                 country=args.country,
@@ -511,7 +517,7 @@ def _handle_command(
             )
             top = versions[0] if versions else {}
             latest_data = {
-                "package_id": resolved.package_id,
+                "package_id": resolved.package_id or target_ref,
                 "latest_version_name": top.get("version_name"),
                 "latest_version_code": top.get("version_code"),
                 "versions_count": len(versions),
@@ -555,7 +561,10 @@ def _handle_command(
             supported_apkeep_sources=apkeep_adapter.discover_sources(),
             grapk_engine=grapk_adapter,
         )
-        if not resolved.package_id:
+        target_ref = resolved.package_id or (
+            resolved.source_url if routing.engine == ENGINE_GRAPK else None
+        )
+        if not target_ref or resolved.is_query:
             raise GrapkValidationError(f"versions requires a package ID or store URL, got {args.target!r}.")
         if routing.engine == ENGINE_GOOPDL:
             info = goopdl_adapter.info(resolved.package_id, arch=args.arch or "arm64")
@@ -576,7 +585,7 @@ def _handle_command(
             }
         elif routing.engine == ENGINE_GRAPK:
             versions = grapk_adapter.list_versions(
-                resolved.package_id,
+                target_ref,
                 source=routing.source_id,
                 arch=args.arch,
                 country=args.country,
@@ -590,7 +599,7 @@ def _handle_command(
                 "status": "ok",
                 "source": {"id": routing.source_id, "name": routing.source_name},
                 "engine": routing.engine,
-                "package_id": resolved.package_id,
+                "package_id": resolved.package_id or target_ref,
                 "versions": versions,
             }
         else:

@@ -2,6 +2,18 @@
 
 All notable changes to **Grapk** will be documented in this file.
 
+## [0.3.0] - 2026-11-30
+
+### Added
+- **`APKComboProvider` (`apk-combo`)** inside `GrapkAdapter` (`engines/grapk.py`): supports live keyword search (`apkcombo.com/search`), `/app/<pkg>/` package resolution, `/download/apk` form POST (`soqplay_download_file`) → `303` redirect to `dl.dlapk.net`, and `Content-Length` + local SHA-256 verification for `.apk` / `.xapk` downloads.
+- **`APKMirrorProvider` (`apk-mirror`)** inside `GrapkAdapter` (`engines/grapk.py`): clean-room HTML scraper for `apkmirror.com` (`?post_type=app_release&searchtype=app&s=`, `all_versions`, `.variants-table`, `downloadButton`, `.card-with-tabs`) with explicit Cloudflare anti-bot challenge detection (`HTTP 403` / `Cf-Mitigated: challenge`) and no bypass.
+- Shared cookie-aware `WebClient` in `engines/grapk.py` for custom web-based store providers.
+- Unit tests in `tests/test_grapk_adapter.py`, `tests/test_resolver.py`, and `tests/test_router.py` covering APKCombo, APKMirror, URL routing, and Cloudflare challenge reporting.
+
+### Changed
+- Updated `resolver.py`, `router.py`, `download_manager.py`, and `cli.py` so `GrapkAdapter` sources work cleanly with both reverse-domain package IDs and slug-based store URLs (`apkmirror.com/apk/<org>/<repo>/`).
+- Updated `README.md`, `SKILL.md`, `source-routing.md`, `supported-sources.md`, and `engine-reference.md` with APKCombo and APKMirror routing and capability matrices.
+
 ## [0.2.0] - 2026-11-30
 
 ### Added

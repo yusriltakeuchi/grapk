@@ -18,13 +18,10 @@ from .models import (
 from .process import PACKAGE_ID_RE, validate_package_id, validate_version
 
 _UNSUPPORTED_STORE_DOMAINS = {
-    "apkmirror.com": "APKMirror",
-    "www.apkmirror.com": "APKMirror",
     "uptodown.com": "Uptodown",
     "en.uptodown.com": "Uptodown",
     "aptoide.com": "Aptoide",
     "en.aptoide.com": "Aptoide",
-    "apkcombo.com": "APKCombo",
 }
 
 _PKG_VERSION_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)@([^\s@]+)$")
@@ -115,7 +112,7 @@ def _resolve_url(
             version=parsed_version,
             detected_source=custom_source,
             source_url=url,
-            is_query=custom_pkg is None,
+            is_query=(custom_pkg is None and not path_parts),
         )
 
     if host in ("play.google.com", "market.android.com"):

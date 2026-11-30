@@ -14,6 +14,8 @@ from .models import (
     GrapkSecurityError,
     ResolvedInput,
     RoutingDecision,
+    SOURCE_APK_COMBO,
+    SOURCE_APK_MIRROR,
     SOURCE_APK_PURE,
     SOURCE_DISPLAY_NAMES,
     SOURCE_F_DROID,
@@ -49,6 +51,12 @@ SOURCE_ALIASES = {
     "samsung-store": SOURCE_SAMSUNG,
     "samsung_store": SOURCE_SAMSUNG,
     "samsung": SOURCE_SAMSUNG,
+    "apk-combo": SOURCE_APK_COMBO,
+    "apkcombo": SOURCE_APK_COMBO,
+    "apk_combo": SOURCE_APK_COMBO,
+    "apk-mirror": SOURCE_APK_MIRROR,
+    "apkmirror": SOURCE_APK_MIRROR,
+    "apk_mirror": SOURCE_APK_MIRROR,
 }
 
 
@@ -71,9 +79,9 @@ def normalize_source(
         return merged_aliases[key]
     raise GrapkRoutingError(
         f"Unsupported repository source: {raw_source!r}. "
-        "Supported sources are: google-play, f-droid, apk-pure, samsung-galaxy-store"
+        "Supported sources are: google-play, f-droid, apk-pure, samsung-galaxy-store, apk-combo, apk-mirror"
         " (and huawei-app-gallery if enabled in installed apkeep, or registered GrapkAdapter sources).",
-        hint="Specify --source google-play, --source f-droid, --source apk-pure, or --source samsung-galaxy-store.",
+        hint="Specify --source google-play, --source f-droid, --source apk-pure, --source samsung-galaxy-store, --source apk-combo, or --source apk-mirror.",
     )
 
 
@@ -114,8 +122,8 @@ def route_request(
     elif resolved.unsupported_source_name:
         raise GrapkRoutingError(
             f"Unsupported repository: {resolved.unsupported_source_name}. "
-            "Grapk only supports Google Play, F-Droid, APKPure, Samsung Galaxy Store, and verified apkeep/custom sources.",
-            hint="Use a Google Play, F-Droid, APKPure, or Samsung Galaxy Store package ID or URL.",
+            "Grapk supports Google Play, F-Droid, APKPure, Samsung Galaxy Store, APKCombo, APKMirror, and verified apkeep/custom sources.",
+            hint="Use a supported package ID or marketplace URL.",
         )
     elif resolved.detected_source:
         source_id = resolved.detected_source

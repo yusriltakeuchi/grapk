@@ -12,16 +12,22 @@ from grapk_lib.download_manager import DownloadManager
 from grapk_lib.engines.apkeep import ApkeepAdapter
 from grapk_lib.engines.goopdl import GoopdlAdapter
 from grapk_lib.engines.grapk import (
+    APKComboProvider,
+    APKMirrorProvider,
     GrapkAdapter,
     GrapkSourceProvider,
     SamsungGalaxyStoreProvider,
+    WebResponse,
 )
 from grapk_lib.models import (
     ENGINE_GRAPK,
+    GrapkExecutionError,
     GrapkIntegrityError,
     GrapkNotFoundError,
     GrapkValidationError,
     ProcessOutput,
+    SOURCE_APK_COMBO,
+    SOURCE_APK_MIRROR,
     SOURCE_SAMSUNG,
 )
 from grapk_lib.resolver import resolve_input
@@ -172,6 +178,139 @@ class TestGrapkAdapter(unittest.TestCase):
         adapter = GrapkAdapter(providers=[provider])
         with self.assertRaises(GrapkValidationError):
             adapter.info("com.sec.android.app.sbrowser", source=SOURCE_SAMSUNG, arch="tv")
+
+    def test_apkcombo_search_info_and_download(self) -> None:
+        search_html = (
+            '<div class="ak-ad"><a class="akx-row__t" href="https://apkcombo.com/ad/com.fake.ad/">'
+            '<span class="akx-row__n">Ad</span></a></div>'
+            '<section class="akx-results" aria-label="Apps">'
+            '<div class="akx-row">'
+            '<a class="akx-row__t" href="https://apkcombo.com/calculator/com.google.android.calculator/">'
+            '<span class="akx-row__n"><mark>Calculator</mark></span>'
+            '<span class="akx-row__m">Google LLC · Tools</span>'
+            "</a></div></section>"
+        )
+        dl_page_html = (
+            '<p class="ak-dlpanel__arch" dir="ltr">arm64-v8a, armeabi-v7a, x86_64, x86</p>'
+            '<form id="nu-download-request" method="post">'
+            '<input type="hidden" name="soqplay_download_file" value="tok123">'
+            '<span id="ak-dlrow-name">Calculator <bdi dir="ltr">8.6</bdi></span>'
+            '<span class="ak-badge">APK</span>'
+            '<div class="ak-dlrow__m"><bdi dir="ltr">4.5 MB</bdi><bdi dir="ltr">Android 8.0+</bdi></div>'
+            "</form>"
+        )
+
+        class FakeWeb:
+            def request(self, url: str, *, method: str = "GET", **kwargs: Any) -> WebResponse:
+                if "/search/" in url:
+                    return WebResponse(200, url, {}, search_html)
+                if "/app/" in url:
+                    return WebResponse(200, "https://apkcombo.com/calculator/com.google.android.calculator/", {}, "")
+                if method == "POST":
+                    return WebResponse(
+                        303,
+                        "https://dl.dlapk.net/file/calc123",
+                        {"location": "https://dl.dlapk.net/file/calc123"},
+                        "",
+                    )
+                return WebResponse(200, url, {}, dl_page_html)
+
+            def download_file(self, url: str, dest: Path, **kwargs: Any) -> tuple[Path, dict[str, str]]:
+                payload = b"fake-apkcombo-apk"
+                dest.write_bytes(payload)
+                return dest, {
+                    "content-length": str(len(payload)),
+                    "content-disposition": 'attachment; filename="Calculator-8.6.apk"',
+                }
+
+        provider = APKComboProvider(web_client=FakeWeb())  # type: ignore[arg-type]
+        adapter = GrapkAdapter(providers=[provider])
+
+        search_res = adapter.search("Calculator", source=SOURCE_APK_COMBO)
+        self.assertTrue(search_res["supported"])
+        self.assertEqual(len(search_res["results"]), 1)
+        self.assertEqual(search_res["results"][0]["package_id"], "com.google.android.calculator")
+
+        def fake_runner(argv: list[str], **kwargs: object) -> ProcessOutput:
+            if "apkeep" in argv[0]:
+                return ProcessOutput(argv, 0, "[possible values: apk-pure, f-droid]", "")
+            return ProcessOutput(argv, 1, "", "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dm = DownloadManager(
+                goopdl=GoopdlAdapter(binary="/usr/bin/goopdl", runner=fake_runner),
+                apkeep=ApkeepAdapter(binary="/usr/bin/apkeep", runner=fake_runner),
+                grapk_engine=adapter,
+                runner=fake_runner,
+            )
+            res = dm.download_single("com.google.android.calculator", explicit_source="apk-combo", output_root=tmp)
+            self.assertTrue(res.success)
+            self.assertEqual(res.engine, ENGINE_GRAPK)
+            self.assertEqual(res.source_id, SOURCE_APK_COMBO)
+            self.assertEqual(res.version_name, "8.6")
+            self.assertEqual(res.artifacts[0].name, "Calculator-8.6.apk")
+
+    def test_apkmirror_download_pipeline_and_cloudflare_block(self) -> None:
+        repo_html = (
+            '<a name="all_versions"></a>'
+            '<a class="fontBlack" href="/apk/google-inc/clock/clock-7-10-release/">Clock 7.10</a>'
+        )
+        variants_html = (
+            '<div class="variants-table">'
+            '<div class="table-row"><div class="table-cell">Variant</div></div>'
+            '<div class="table-row">'
+            '<div class="table-cell"><a href="/apk/google-inc/clock/clock-7-10-release/clock-7-10-android-apk-download/">7.10</a><span>APK</span></div>'
+            '<div class="table-cell">arm64-v8a</div>'
+            '<div class="table-cell">Android 9.0+</div>'
+            '<div class="table-cell">nodpi</div>'
+            "</div></div>"
+        )
+        btn_html = '<a class="downloadButton" href="/apk/google-inc/clock/clock-7-10-release/clock-7-10-android-apk-download/download/">Download</a>'
+        final_html = '<div class="card-with-tabs"><a href="/wp-content/themes/APKMirror/download.php?id=999">here</a></div>'
+
+        class FakeMirrorWeb:
+            def request(self, url: str, **kwargs: Any) -> WebResponse:
+                if url.endswith("/download/"):
+                    return WebResponse(200, url, {}, final_html)
+                if "android-apk-download/" in url:
+                    return WebResponse(200, url, {}, btn_html)
+                if "-release/" in url:
+                    return WebResponse(200, url, {}, variants_html)
+                return WebResponse(200, url, {}, repo_html)
+
+            def download_file(self, url: str, dest: Path, **kwargs: Any) -> tuple[Path, dict[str, str]]:
+                payload = b"fake-apkmirror-apk"
+                dest.write_bytes(payload)
+                return dest, {
+                    "content-length": str(len(payload)),
+                    "content-disposition": 'attachment; filename="Clock-7.10.apk"',
+                }
+
+        provider = APKMirrorProvider(web_client=FakeMirrorWeb())  # type: ignore[arg-type]
+        adapter = GrapkAdapter(providers=[provider])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            res = adapter.download(
+                "https://www.apkmirror.com/apk/google-inc/clock/",
+                source=SOURCE_APK_MIRROR,
+                output_dir=Path(tmp),
+                arch="arm64",
+            )
+            self.assertTrue(Path(res["apk_path"]).is_file())
+            self.assertEqual(Path(res["apk_path"]).name, "Clock-7.10.apk")
+
+        # Verify Cloudflare challenge triggers honest GrapkExecutionError without bypass
+        from grapk_lib.engines.grapk import _raise_if_cloudflare_blocked
+
+        with self.assertRaises(GrapkExecutionError) as ctx:
+            _raise_if_cloudflare_blocked(
+                "APKMirror",
+                "https://www.apkmirror.com/apk/whatsapp-inc/whatsapp/",
+                403,
+                {"server": "cloudflare", "cf-mitigated": "challenge"},
+                "<title>Just a moment...</title>",
+            )
+        self.assertIn("Cloudflare", str(ctx.exception))
 
 
 if __name__ == "__main__":
