@@ -12,6 +12,15 @@ from typing import Any, Dict, List, Optional
 from . import __version__
 from .engines.apkeep import APKEEP_INSTALL_URL, ApkeepAdapter
 from .engines.goopdl import GOOPDL_INSTALL_URL, GoopdlAdapter
+from .installer import (
+    LOCKED_APKEDITOR_VERSION,
+    LOCKED_APKEEP_VERSION,
+    LOCKED_GOOPDL_VERSION,
+    LOCKED_TOOL_VERSIONS,
+    find_managed_tool,
+    get_tools_root,
+    install_tools,
+)
 from .process import SubprocessRunner, run_subprocess, sanitize_output_dir
 from .verifier import find_android_tool
 
@@ -27,18 +36,70 @@ def _is_dir_writable(path: Path) -> bool:
         return False
 
 
+def _version_matches_locked(detected: Optional[str], locked: str) -> bool:
+    if not detected:
+        return False
+    clean = detected.strip()
+    return clean == locked or clean.startswith(f"{locked}.") or clean.startswith(f"{locked}-") or clean.startswith(f"{locked}+")
+
+
 def run_doctor(
     *,
     output_root: Optional[str] = None,
     goopdl: Optional[GoopdlAdapter] = None,
     apkeep: Optional[ApkeepAdapter] = None,
     runner: SubprocessRunner = run_subprocess,
+    auto_install: bool = False,
+    allow_brew_fallback: bool = False,
 ) -> Dict[str, Any]:
     """Collect real environment, engine, permission, and optional tool diagnostics."""
     goopdl_adapter = goopdl or GoopdlAdapter(runner=runner)
     apkeep_adapter = apkeep or ApkeepAdapter(runner=runner)
 
+    install_report: Optional[Dict[str, Any]] = None
+    if auto_install:
+        missing_targets: List[str] = []
+        if not goopdl_adapter.detect_binary():
+            missing_targets.append("goopdl")
+        if not apkeep_adapter.detect_binary():
+            missing_targets.append("apkeep")
+        has_apkeditor = bool(
+            shutil.which("apkeditor")
+            or shutil.which("APKEditor")
+            or os.environ.get("GRAPK_APKEDITOR_JAR")
+            or find_managed_tool("apkeditor")
+        )
+        if not has_apkeditor:
+            missing_targets.append("apkeditor")
+        if missing_targets:
+            install_report = install_tools(
+                missing_targets,
+                allow_brew_fallback=allow_brew_fallback,
+                runner=runner,
+            )
+
     checks: List[Dict[str, Any]] = []
+
+    if install_report is not None:
+        for item in install_report.get("items", []):
+            if item.get("status") == "succeeded":
+                checks.append(
+                    {
+                        "level": "OK",
+                        "name": f"Auto-installed {item['tool']}",
+                        "detail": f"{item.get('detected_version') or item['version']} -> {item['path']}",
+                        "action": None if item.get("version_locked", True) else (item.get("warnings") or [None])[0],
+                    }
+                )
+            else:
+                checks.append(
+                    {
+                        "level": "WARN",
+                        "name": f"Auto-install {item['tool']} failed",
+                        "detail": item.get("error") or "unknown error",
+                        "action": item.get("hint"),
+                    }
+                )
 
     py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
     py_ok = sys.version_info >= (3, 9)
@@ -63,12 +124,24 @@ def run_doctor(
                 "action": None,
             }
         )
+        goopdl_locked_ok = _version_matches_locked(goopdl_ver, LOCKED_GOOPDL_VERSION)
+        goopdl_ver_action = None
+        if not goopdl_help:
+            goopdl_ver_action = f"Reinstall or verify goopdl: {GOOPDL_INSTALL_URL}"
+        elif goopdl_ver and not goopdl_locked_ok:
+            goopdl_ver_action = (
+                f"Detected goopdl {goopdl_ver}, expected locked {LOCKED_GOOPDL_VERSION}. "
+                "Run `grapk.py install goopdl --force` and pass `--prefer-managed` to avoid breaking changes."
+            )
         checks.append(
             {
-                "level": "OK" if (goopdl_ver and goopdl_help) else "WARN",
+                "level": "OK" if (goopdl_ver and goopdl_help and goopdl_locked_ok) else "WARN",
                 "name": "goopdl version",
-                "detail": f"{goopdl_ver or 'unknown'} (--help {'ok' if goopdl_help else 'failed'})",
-                "action": None if goopdl_help else f"Reinstall or verify goopdl: {GOOPDL_INSTALL_URL}",
+                "detail": (
+                    f"{goopdl_ver or 'unknown'} "
+                    f"(locked: {LOCKED_GOOPDL_VERSION}; --help {'ok' if goopdl_help else 'failed'})"
+                ),
+                "action": goopdl_ver_action,
             }
         )
     else:
@@ -76,8 +149,8 @@ def run_doctor(
             {
                 "level": "FAIL",
                 "name": "goopdl found",
-                "detail": "not found on PATH",
-                "action": f"Install goopdl manually from {GOOPDL_INSTALL_URL} (e.g., `uv tool install goopdl`).",
+                "detail": "not found on PATH or managed tools directory",
+                "action": f"Run `grapk.py install goopdl` (locked {LOCKED_GOOPDL_VERSION}) or install from {GOOPDL_INSTALL_URL}.",
             }
         )
 
@@ -94,15 +167,25 @@ def run_doctor(
                 "action": None,
             }
         )
+        apkeep_locked_ok = _version_matches_locked(apkeep_ver, LOCKED_APKEEP_VERSION)
+        apkeep_ver_action = None
+        if not apkeep_help:
+            apkeep_ver_action = f"Verify apkeep installation: {APKEEP_INSTALL_URL}"
+        elif apkeep_ver and not apkeep_locked_ok:
+            apkeep_ver_action = (
+                f"Detected apkeep {apkeep_ver}, expected locked {LOCKED_APKEEP_VERSION} "
+                "(apkeep >= 1.1.0 removed Huawei AppGallery support). "
+                "Run `grapk.py install apkeep --force` and pass `--prefer-managed` if needed."
+            )
         checks.append(
             {
-                "level": "OK" if (apkeep_ver and apkeep_help) else "WARN",
+                "level": "OK" if (apkeep_ver and apkeep_help and apkeep_locked_ok) else "WARN",
                 "name": "apkeep version",
                 "detail": (
                     f"{apkeep_ver or 'unknown'} "
-                    f"(sources: {', '.join(apkeep_sources) or 'unknown'})"
+                    f"(locked: {LOCKED_APKEEP_VERSION}; sources: {', '.join(apkeep_sources) or 'unknown'})"
                 ),
-                "action": None if apkeep_help else f"Verify apkeep installation: {APKEEP_INSTALL_URL}",
+                "action": apkeep_ver_action,
             }
         )
     else:
@@ -110,8 +193,8 @@ def run_doctor(
             {
                 "level": "FAIL",
                 "name": "apkeep found",
-                "detail": "not found on PATH",
-                "action": f"Install apkeep manually from {APKEEP_INSTALL_URL} (e.g., `brew install apkeep` or `cargo install apkeep`).",
+                "detail": "not found on PATH or managed tools directory",
+                "action": f"Run `grapk.py install apkeep` (locked {LOCKED_APKEEP_VERSION}) or install from {APKEEP_INSTALL_URL}.",
             }
         )
 
@@ -178,15 +261,24 @@ def run_doctor(
             }
         )
 
-    apkeditor_bin = shutil.which("apkeditor") or shutil.which("APKEditor") or os.environ.get("GRAPK_APKEDITOR_JAR")
+    apkeditor_bin = (
+        shutil.which("apkeditor")
+        or shutil.which("APKEditor")
+        or os.environ.get("GRAPK_APKEDITOR_JAR")
+        or find_managed_tool("apkeditor")
+    )
     java_bin = shutil.which("java")
     if apkeditor_bin:
         checks.append(
             {
-                "level": "OK",
+                "level": "OK" if (java_bin or not str(apkeditor_bin).endswith(".jar")) else "WARN",
                 "name": "Optional split-APK merger (APKEditor)",
-                "detail": f"{apkeditor_bin} (java: {java_bin or 'not found'})",
-                "action": None,
+                "detail": f"{apkeditor_bin} (locked: {LOCKED_APKEDITOR_VERSION}; java: {java_bin or 'not found'})",
+                "action": (
+                    None
+                    if (java_bin or not str(apkeditor_bin).endswith(".jar"))
+                    else "Install Java (JDK/JRE 11+) before using `--packaging merge`."
+                ),
             }
         )
     else:
@@ -194,8 +286,11 @@ def run_doctor(
             {
                 "level": "INFO",
                 "name": "Optional split-APK merger (APKEditor)",
-                "detail": "not installed (--packaging bundle works without it; only --packaging merge requires APKEditor)",
-                "action": None,
+                "detail": (
+                    f"not installed (locked: {LOCKED_APKEDITOR_VERSION}; --packaging bundle works without it; "
+                    "--packaging merge auto-installs it)"
+                ),
+                "action": "Run `grapk.py install apkeditor` to pre-install it.",
             }
         )
 
@@ -209,18 +304,32 @@ def run_doctor(
         }
     )
 
+    try:
+        tools_dir = str(get_tools_root())
+    except Exception:
+        tools_dir = None
+
     has_fail = any(c["level"] == "FAIL" for c in checks)
     return {
         "grapk_version": __version__,
         "healthy": not has_fail,
         "checks": checks,
+        "locked_versions": dict(LOCKED_TOOL_VERSIONS),
+        "tools_directory": tools_dir,
         "engines": {
-            "goopdl": {"available": bool(goopdl_bin), "version": goopdl_ver, "path": goopdl_bin},
+            "goopdl": {"available": bool(goopdl_bin), "version": goopdl_ver, "locked_version": LOCKED_GOOPDL_VERSION, "path": goopdl_bin},
             "apkeep": {
                 "available": bool(apkeep_bin),
                 "version": apkeep_ver,
+                "locked_version": LOCKED_APKEEP_VERSION,
                 "path": apkeep_bin,
                 "sources": list(apkeep_sources),
+            },
+            "apkeditor": {
+                "available": bool(apkeditor_bin),
+                "locked_version": LOCKED_APKEDITOR_VERSION,
+                "path": apkeditor_bin,
+                "java_available": bool(java_bin),
             },
         },
         "output_directory": str(resolved_out) if resolved_out else None,

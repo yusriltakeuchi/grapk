@@ -94,6 +94,27 @@ def print_doctor_human(report: Dict[str, Any]) -> None:
             print(f"       -> {item['action']}")
 
 
+def print_install_human(report: Dict[str, Any]) -> None:
+    """Render the `grapk.py install` human report."""
+    print(
+        f"Grapk Tool Installer ({report['host_os']}/{report['host_arch']}) -> {report['tools_directory']}\n"
+    )
+    for item in report.get("items", []):
+        if item["status"] == "succeeded":
+            tag = "cached" if item.get("already_installed") else "installed"
+            lock_note = "locked" if item.get("version_locked", True) else "unpinned-fallback"
+            print(
+                f"[OK] {item['tool']} {item.get('detected_version') or item['version']} "
+                f"({tag}, {lock_note}, {item['method']}) -> {item['path']}"
+            )
+            for warn in item.get("warnings") or []:
+                print(f"     [WARN] {redact_secrets(warn)}")
+        else:
+            print(f"[FAIL] {item['tool']} ({item['version']}): {redact_secrets(item['error'])}")
+            if item.get("hint"):
+                print(f"       -> {redact_secrets(item['hint'])}")
+
+
 def print_search_human(payload: Dict[str, Any]) -> None:
     """Render search results in a clean table."""
     results: List[Dict[str, Any]] = payload.get("results") or []

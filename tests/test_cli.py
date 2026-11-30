@@ -142,6 +142,71 @@ class TestCLI(unittest.TestCase):
         self.assertIn("Search Source: APKPure (Engine: apkeep)", buf.getvalue())
         self.assertIn("Limitation:", buf.getvalue())
 
+    def test_install_subcommand_json(self) -> None:
+        fake_report = {
+            "host_os": "darwin",
+            "host_arch": "arm64",
+            "tools_directory": "/tmp/grapk-tools",
+            "locked_versions": {"goopdl": "2.0.4", "apkeep": "1.0.0", "apkeditor": "1.4.9"},
+            "total": 3,
+            "succeeded_count": 3,
+            "failed_count": 0,
+            "items": [
+                {
+                    "tool": "goopdl",
+                    "version": "2.0.4",
+                    "detected_version": "goopdl 2.0.4",
+                    "version_locked": True,
+                    "method": "github-release-sha256",
+                    "path": "/tmp/grapk-tools/goopdl/2.0.4/goopdl",
+                    "status": "succeeded",
+                    "already_installed": False,
+                    "warnings": [],
+                }
+            ],
+        }
+        buf = io.StringIO()
+        with mock.patch("grapk_lib.cli.install_tools", return_value=fake_report) as inst_mock:
+            with redirect_stdout(buf):
+                rc = main(["install", "--json"])
+        self.assertEqual(rc, 0)
+        inst_mock.assert_called_once()
+        payload = json.loads(buf.getvalue())
+        self.assertEqual(payload["command"], "install")
+        self.assertEqual(payload["status"], "ok")
+        self.assertEqual(payload["locked_versions"]["apkeep"], "1.0.0")
+
+    def test_doctor_warns_on_version_mismatch(self) -> None:
+        def fake_runner(argv: list[str], **kwargs: object) -> ProcessOutput:
+            exe = argv[0]
+            if "goopdl" in exe:
+                if "--version" in argv:
+                    return ProcessOutput(argv, 0, "goopdl 2.0.4", "")
+                if "--help" in argv:
+                    return ProcessOutput(argv, 0, "Usage: goopdl", "")
+                if "auth" in argv:
+                    return ProcessOutput(argv, 0, "Mode    : anonymous", "")
+            if "apkeep" in exe:
+                if "--version" in argv:
+                    return ProcessOutput(argv, 0, "apkeep 1.1.0", "")
+                if "--help" in argv:
+                    return ProcessOutput(argv, 0, "[possible values: apk-pure, google-play, f-droid]", "")
+            return ProcessOutput(argv, 0, "", "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = main(
+                    ["doctor", "--output", tmp, "--json"],
+                    goopdl=GoopdlAdapter(binary="/usr/local/bin/goopdl", runner=fake_runner),
+                    apkeep=ApkeepAdapter(binary="/usr/local/bin/apkeep", runner=fake_runner),
+                )
+            self.assertEqual(rc, 0)
+            payload = json.loads(buf.getvalue())
+            apkeep_check = next(c for c in payload["checks"] if c["name"] == "apkeep version")
+            self.assertEqual(apkeep_check["level"], "WARN")
+            self.assertIn("locked 1.0.0", apkeep_check["action"])
+
 
 if __name__ == "__main__":
     unittest.main()

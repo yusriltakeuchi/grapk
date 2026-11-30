@@ -9,6 +9,12 @@ import zipfile
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+from .installer import (
+    LOCKED_APKEDITOR_VERSION,
+    ensure_tool_installed,
+    find_managed_tool,
+    prefer_managed_tools,
+)
 from .models import (
     ArtifactRecord,
     DEFAULT_PACKAGING_MODE,
@@ -36,8 +42,24 @@ def validate_packaging_mode(mode: Optional[str]) -> str:
     return candidate
 
 
-def _find_apkeditor_command(explicit_jar: Optional[str] = None) -> List[str]:
-    """Locate APKEditor executable or JAR + java runtime."""
+def _require_java_binary() -> str:
+    java_bin = shutil.which("java")
+    if not java_bin:
+        raise GrapkDependencyError(
+            "Java runtime ('java') is required to run APKEditor JAR.",
+            hint="Install Java (JDK/JRE 11+) and ensure 'java' is on PATH.",
+        )
+    return java_bin
+
+
+def _find_apkeditor_command(
+    explicit_jar: Optional[str] = None,
+    *,
+    auto_install: bool = False,
+    prefer_managed: Optional[bool] = None,
+    runner: SubprocessRunner = run_subprocess,
+) -> List[str]:
+    """Locate APKEditor executable or JAR + java runtime, auto-installing locked JAR if enabled."""
     jar_candidate = explicit_jar or os.environ.get("GRAPK_APKEDITOR_JAR")
     if jar_candidate:
         jar_path = Path(jar_candidate).expanduser()
@@ -46,25 +68,34 @@ def _find_apkeditor_command(explicit_jar: Optional[str] = None) -> List[str]:
                 f"Specified APKEditor JAR does not exist: {jar_path}",
                 hint="Provide a valid --apkeditor-jar path or install APKEditor on PATH.",
             )
-        java_bin = shutil.which("java")
-        if not java_bin:
-            raise GrapkDependencyError(
-                "Java runtime ('java') is required to run APKEditor JAR.",
-                hint="Install Java (JDK/JRE 11+) and ensure 'java' is on PATH.",
-            )
-        return [java_bin, "-jar", str(jar_path)]
+        return [_require_java_binary(), "-jar", str(jar_path)]
+
+    managed_jar = find_managed_tool("apkeditor")
+    if prefer_managed_tools(prefer_managed) and managed_jar:
+        return [_require_java_binary(), "-jar", managed_jar]
 
     for exe_name in ("apkeditor", "APKEditor"):
         exe = shutil.which(exe_name)
         if exe:
             return [exe]
 
+    if managed_jar:
+        return [_require_java_binary(), "-jar", managed_jar]
+
+    if auto_install:
+        installed_jar = ensure_tool_installed(
+            "apkeditor",
+            prefer_managed=prefer_managed_tools(prefer_managed),
+            runner=runner,
+        )
+        return [_require_java_binary(), "-jar", installed_jar]
+
     raise GrapkDependencyError(
         "APKEditor is not installed, so --packaging merge cannot create a single universal .apk.",
         hint=(
-            "Either use '--packaging bundle' (creates a single .apks archive using Python stdlib "
-            "without modifying APKs), keep '--packaging splits', or install APKEditor and pass "
-            "--apkeditor-jar /path/to/APKEditor.jar (or set GRAPK_APKEDITOR_JAR)."
+            f"Run `grapk.py install apkeditor` to install locked APKEditor {LOCKED_APKEDITOR_VERSION}, "
+            "use '--packaging bundle' (creates a single .apks archive using Python stdlib), "
+            "or pass --apkeditor-jar /path/to/APKEditor.jar (or set GRAPK_APKEDITOR_JAR)."
         ),
     )
 
@@ -79,6 +110,8 @@ def apply_packaging_mode(
     verification: VerificationSummary,
     acknowledge_merge_resign: bool = False,
     apkeditor_jar: Optional[str] = None,
+    auto_install: bool = False,
+    prefer_managed: Optional[bool] = None,
     runner: SubprocessRunner = run_subprocess,
 ) -> Tuple[List[ArtifactRecord], VerificationSummary, List[str]]:
     """Apply the selected split-APK packaging mode without silently altering defaults."""
@@ -146,7 +179,12 @@ def apply_packaging_mode(
         )
         return artifacts, verification, warnings
 
-    cmd_prefix = _find_apkeditor_command(apkeditor_jar)
+    cmd_prefix = _find_apkeditor_command(
+        apkeditor_jar,
+        auto_install=auto_install,
+        prefer_managed=prefer_managed,
+        runner=runner,
+    )
     merged_name = f"{package_id}-{version_label}-merged.apk"
     merged_path = output_dir / merged_name
 

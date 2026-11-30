@@ -132,6 +132,18 @@ class TestApkeepAdapter(unittest.TestCase):
                 output_dir=Path("/tmp/out"),
             )
 
+    def test_auto_install_invokes_installer_when_missing(self) -> None:
+        adapter = ApkeepAdapter(binary=None, runner=FakeRunner([]), auto_install=True)
+        with unittest.mock.patch("grapk_lib.engines.apkeep.shutil.which", return_value=None):
+            with unittest.mock.patch("grapk_lib.engines.apkeep.find_managed_tool", return_value=None):
+                with unittest.mock.patch(
+                    "grapk_lib.engines.apkeep.ensure_tool_installed",
+                    return_value="/tmp/tools/apkeep/1.0.0/apkeep",
+                ) as ens:
+                    exe = adapter.require_binary()
+        self.assertEqual(exe, "/tmp/tools/apkeep/1.0.0/apkeep")
+        ens.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

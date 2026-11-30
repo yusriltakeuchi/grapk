@@ -12,6 +12,7 @@ from .doctor import run_doctor
 from .download_manager import DownloadManager
 from .engines.apkeep import ApkeepAdapter
 from .engines.goopdl import GoopdlAdapter
+from .installer import auto_install_enabled, install_tools, prefer_managed_tools
 from .models import (
     DEFAULT_PACKAGING_MODE,
     ENGINE_GOOPDL,
@@ -25,6 +26,7 @@ from .output import (
     print_doctor_human,
     print_download_human,
     print_info_human,
+    print_install_human,
     print_search_human,
 )
 from .process import redact_secrets
@@ -50,7 +52,45 @@ def build_parser() -> argparse.ArgumentParser:
     # doctor
     p_doc = sub.add_parser("doctor", help="Check Python runtime, engines, permissions, and tools.")
     p_doc.add_argument("--output", "-o", help="Download directory to verify writability.")
+    p_doc.add_argument(
+        "--install",
+        action="store_true",
+        help="Automatically install missing locked dependencies (goopdl, apkeep, APKEditor).",
+    )
+    p_doc.add_argument(
+        "--prefer-managed",
+        action="store_true",
+        help="Prefer Grapk-managed locked tools over binaries found on PATH.",
+    )
+    p_doc.add_argument(
+        "--allow-brew-fallback",
+        action="store_true",
+        help="On macOS without cargo, allow falling back to `brew install apkeep`.",
+    )
     p_doc.add_argument("--json", action="store_true", help="Emit structured JSON output.")
+
+    # install
+    p_inst = sub.add_parser(
+        "install",
+        help="Install version-locked dependencies (goopdl, apkeep, APKEditor) for this PC.",
+    )
+    p_inst.add_argument(
+        "targets",
+        nargs="*",
+        help="Tools to install: goopdl, apkeep, apkeditor, or all (default: all).",
+    )
+    p_inst.add_argument(
+        "--force",
+        "-f",
+        action="store_true",
+        help="Re-download and re-verify even if already cached.",
+    )
+    p_inst.add_argument(
+        "--allow-brew-fallback",
+        action="store_true",
+        help="On macOS without cargo, allow falling back to `brew install apkeep`.",
+    )
+    p_inst.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
     # search
     p_search = sub.add_parser("search", help="Search applications on a supported source.")
@@ -61,6 +101,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_search.add_argument("--country", "-c", help="2-letter region country code.")
     p_search.add_argument("--proxy", "-p", help="Proxy URL (goopdl).")
     p_search.add_argument("--profile", help="Device profile key/name (goopdl).")
+    _add_runtime_flags(p_search)
     p_search.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
     # info
@@ -71,6 +112,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_info.add_argument("--country", "-c", help="2-letter region country code.")
     p_info.add_argument("--proxy", "-p", help="Proxy URL (goopdl).")
     p_info.add_argument("--profile", help="Device profile key/name (goopdl).")
+    _add_runtime_flags(p_info)
     p_info.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
     # latest
@@ -82,6 +124,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_latest.add_argument("--country", "-c", help="2-letter region country code.")
     p_latest.add_argument("--proxy", "-p", help="Proxy URL (goopdl).")
     p_latest.add_argument("--profile", help="Device profile key/name (goopdl).")
+    _add_runtime_flags(p_latest)
     p_latest.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
     # versions
@@ -89,6 +132,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_vers.add_argument("target", help="Package ID or marketplace URL.")
     p_vers.add_argument("--source", "-s", help="Explicit source override.")
     p_vers.add_argument("--arch", "-a", help="Target Android architecture filter.")
+    _add_runtime_flags(p_vers)
     p_vers.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
     # inspect-delivery
@@ -100,21 +144,42 @@ def build_parser() -> argparse.ArgumentParser:
     p_insp.add_argument("--country", "-c", help="2-letter region country code.")
     p_insp.add_argument("--proxy", "-p", help="Proxy URL.")
     p_insp.add_argument("--profile", help="Device profile key/name.")
+    _add_runtime_flags(p_insp)
     p_insp.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
     # download
     p_dl = sub.add_parser("download", help="Download an Android application package.")
     _add_download_flags(p_dl)
+    _add_runtime_flags(p_dl)
     p_dl.add_argument("target", help="Package ID, pkg@version, or marketplace URL.")
 
     # bulk
     p_bulk = sub.add_parser("bulk", help="Download multiple applications independently.")
     _add_download_flags(p_bulk, include_version=False)
+    _add_runtime_flags(p_bulk)
     p_bulk.add_argument("targets", nargs="*", help="List of package IDs, pkg@version specs, or URLs.")
     p_bulk.add_argument("--file", "-f", help="Text file containing one target per line.")
     p_bulk.add_argument("--concurrency", type=int, default=2, help="Max concurrent downloads (1-3).")
 
     return parser
+
+
+def _add_runtime_flags(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "--no-auto-install",
+        action="store_true",
+        help="Disable automatic installation of missing goopdl/apkeep/APKEditor dependencies.",
+    )
+    p.add_argument(
+        "--prefer-managed",
+        action="store_true",
+        help="Prefer Grapk-managed locked tools over binaries found on PATH.",
+    )
+    p.add_argument(
+        "--allow-brew-fallback",
+        action="store_true",
+        help="On macOS without cargo, allow falling back to `brew install apkeep`.",
+    )
 
 
 def _add_download_flags(p: argparse.ArgumentParser, *, include_version: bool = True) -> None:
@@ -166,12 +231,53 @@ def _handle_command(
     apkeep: Optional[ApkeepAdapter] = None,
     manager: Optional[DownloadManager] = None,
 ) -> int:
-    goopdl_adapter = goopdl or GoopdlAdapter()
-    apkeep_adapter = apkeep or ApkeepAdapter()
-    dl_manager = manager or DownloadManager(goopdl=goopdl_adapter, apkeep=apkeep_adapter)
+    eff_auto_install = auto_install_enabled(False if getattr(args, "no_auto_install", False) else None)
+    eff_prefer_managed = prefer_managed_tools(True if getattr(args, "prefer_managed", False) else None)
+    eff_allow_brew = bool(getattr(args, "allow_brew_fallback", False))
+
+    if args.command == "install":
+        report = install_tools(
+            args.targets,
+            force=args.force,
+            allow_brew_fallback=eff_allow_brew,
+        )
+        payload = {
+            "tool": "Grapk",
+            "command": "install",
+            "status": "ok" if report["failed_count"] == 0 else "partial",
+            **report,
+        }
+        if args.json:
+            emit_json(payload)
+        else:
+            print_install_human(payload)
+        return 0 if report["failed_count"] == 0 else 1
+
+    goopdl_adapter = goopdl or GoopdlAdapter(
+        auto_install=eff_auto_install,
+        prefer_managed=eff_prefer_managed,
+    )
+    apkeep_adapter = apkeep or ApkeepAdapter(
+        auto_install=eff_auto_install,
+        prefer_managed=eff_prefer_managed,
+        allow_brew_fallback=eff_allow_brew,
+    )
+    dl_manager = manager or DownloadManager(
+        goopdl=goopdl_adapter,
+        apkeep=apkeep_adapter,
+        auto_install=eff_auto_install,
+        prefer_managed=eff_prefer_managed,
+        allow_brew_fallback=eff_allow_brew,
+    )
 
     if args.command == "doctor":
-        report = run_doctor(output_root=args.output, goopdl=goopdl_adapter, apkeep=apkeep_adapter)
+        report = run_doctor(
+            output_root=args.output,
+            goopdl=goopdl_adapter,
+            apkeep=apkeep_adapter,
+            auto_install=bool(args.install),
+            allow_brew_fallback=eff_allow_brew,
+        )
         if args.json:
             emit_json({"tool": "Grapk", "command": "doctor", "status": "ok" if report["healthy"] else "warn", **report})
         else:

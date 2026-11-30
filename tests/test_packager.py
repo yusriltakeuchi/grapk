@@ -122,17 +122,56 @@ class TestPackager(unittest.TestCase):
             out_dir = Path(tmp)
             artifacts, summary = _sample_artifacts(out_dir)
             with mock.patch("grapk_lib.packager.shutil.which", return_value=None):
-                with mock.patch.dict("os.environ", {}, clear=True):
-                    with self.assertRaises(GrapkDependencyError):
-                        apply_packaging_mode(
-                            packaging_mode="merge",
-                            package_id="org.localsend.localsend_app",
-                            version_label="65",
-                            output_dir=out_dir,
-                            artifacts=artifacts,
-                            verification=summary,
-                            acknowledge_merge_resign=True,
-                        )
+                with mock.patch("grapk_lib.packager.find_managed_tool", return_value=None):
+                    with mock.patch.dict("os.environ", {}, clear=True):
+                        with self.assertRaises(GrapkDependencyError):
+                            apply_packaging_mode(
+                                packaging_mode="merge",
+                                package_id="org.localsend.localsend_app",
+                                version_label="65",
+                                output_dir=out_dir,
+                                artifacts=artifacts,
+                                verification=summary,
+                                acknowledge_merge_resign=True,
+                                auto_install=False,
+                            )
+
+    def test_merge_mode_auto_install_apkeditor_when_enabled(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp)
+            artifacts, summary = _sample_artifacts(out_dir)
+
+            def fake_which(name: str) -> str | None:
+                return "/usr/bin/java" if name == "java" else None
+
+            def fake_runner(argv: list[str], **kwargs: object) -> ProcessOutput:
+                if "m" in argv and "-o" in argv:
+                    out_file = Path(argv[argv.index("-o") + 1])
+                    out_file.write_bytes(b"merged-universal-apk")
+                    return ProcessOutput(argv, 0, "Merged OK", "")
+                return ProcessOutput(argv, 1, "", "unsigned")
+
+            with mock.patch("grapk_lib.packager.shutil.which", side_effect=fake_which):
+                with mock.patch("grapk_lib.packager.find_managed_tool", return_value=None):
+                    with mock.patch(
+                        "grapk_lib.packager.ensure_tool_installed",
+                        return_value="/tmp/tools/apkeditor/1.4.9/APKEditor-1.4.9.jar",
+                    ) as ens:
+                        with mock.patch("grapk_lib.packager.find_android_tool", return_value=None):
+                            with mock.patch.dict("os.environ", {}, clear=True):
+                                updated, _, _ = apply_packaging_mode(
+                                    packaging_mode="merge",
+                                    package_id="org.localsend.localsend_app",
+                                    version_label="65",
+                                    output_dir=out_dir,
+                                    artifacts=artifacts,
+                                    verification=summary,
+                                    acknowledge_merge_resign=True,
+                                    auto_install=True,
+                                    runner=fake_runner,
+                                )
+            ens.assert_called_once()
+            self.assertTrue(any(a.artifact_type == "merged_apk" for a in updated))
 
     def test_merge_mode_with_mocked_apkeditor(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

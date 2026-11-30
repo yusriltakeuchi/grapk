@@ -8,6 +8,12 @@ import shutil
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from ..installer import (
+    LOCKED_GOOPDL_VERSION,
+    ensure_tool_installed,
+    find_managed_tool,
+    prefer_managed_tools,
+)
 from ..models import (
     GrapkAuthError,
     GrapkDependencyError,
@@ -69,25 +75,41 @@ class GoopdlAdapter:
         *,
         binary: Optional[str] = None,
         runner: SubprocessRunner = run_subprocess,
+        auto_install: bool = False,
+        prefer_managed: Optional[bool] = None,
     ) -> None:
         self._explicit_binary = binary
         self._runner = runner
+        self._auto_install = auto_install
+        self._prefer_managed = prefer_managed
 
     def detect_binary(self) -> Optional[str]:
-        """Locate the goopdl executable on PATH or via explicit override."""
+        """Locate the goopdl executable via override, PATH, or managed locked cache."""
         if self._explicit_binary:
             return self._explicit_binary
-        return shutil.which("goopdl")
+        managed = find_managed_tool("goopdl")
+        if prefer_managed_tools(self._prefer_managed) and managed:
+            return managed
+        found = shutil.which("goopdl")
+        if found:
+            return found
+        return managed
 
     def require_binary(self) -> str:
-        """Return the goopdl executable path or raise GrapkDependencyError."""
+        """Return the goopdl executable path, auto-installing locked version if enabled."""
         exe = self.detect_binary()
+        if not exe and self._auto_install:
+            exe = ensure_tool_installed(
+                "goopdl",
+                prefer_managed=prefer_managed_tools(self._prefer_managed),
+                runner=self._runner,
+            )
         if not exe:
             raise GrapkDependencyError(
                 "goopdl executable was not found on PATH.",
                 hint=(
-                    f"Install goopdl from {GOOPDL_INSTALL_URL} "
-                    "(for example: `uv tool install goopdl` or `pipx install goopdl`)."
+                    f"Run `grapk.py install goopdl` to install locked goopdl {LOCKED_GOOPDL_VERSION}, "
+                    f"or install manually from {GOOPDL_INSTALL_URL}."
                 ),
             )
         return exe

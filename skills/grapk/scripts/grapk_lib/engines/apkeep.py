@@ -9,6 +9,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
+from ..installer import (
+    LOCKED_APKEEP_VERSION,
+    ensure_tool_installed,
+    find_managed_tool,
+    prefer_managed_tools,
+)
 from ..models import (
     APKEEP_ARCH_MAP,
     APKPURE_SECURITY_WARNING,
@@ -52,26 +58,45 @@ class ApkeepAdapter:
         binary: Optional[str] = None,
         runner: SubprocessRunner = run_subprocess,
         http_getter: Any = fetch_json,
+        auto_install: bool = False,
+        prefer_managed: Optional[bool] = None,
+        allow_brew_fallback: bool = False,
     ) -> None:
         self._explicit_binary = binary
         self._runner = runner
         self._http_getter = http_getter
+        self._auto_install = auto_install
+        self._prefer_managed = prefer_managed
+        self._allow_brew_fallback = allow_brew_fallback
 
     def detect_binary(self) -> Optional[str]:
-        """Locate the apkeep executable on PATH or via explicit override."""
+        """Locate the apkeep executable via override, PATH, or managed locked cache."""
         if self._explicit_binary:
             return self._explicit_binary
-        return shutil.which("apkeep")
+        managed = find_managed_tool("apkeep")
+        if prefer_managed_tools(self._prefer_managed) and managed:
+            return managed
+        found = shutil.which("apkeep")
+        if found:
+            return found
+        return managed
 
     def require_binary(self) -> str:
-        """Return the apkeep executable path or raise GrapkDependencyError."""
+        """Return the apkeep executable path, auto-installing locked version if enabled."""
         exe = self.detect_binary()
+        if not exe and self._auto_install:
+            exe = ensure_tool_installed(
+                "apkeep",
+                prefer_managed=prefer_managed_tools(self._prefer_managed),
+                allow_brew_fallback=self._allow_brew_fallback,
+                runner=self._runner,
+            )
         if not exe:
             raise GrapkDependencyError(
                 "apkeep executable was not found on PATH.",
                 hint=(
-                    f"Install apkeep from {APKEEP_INSTALL_URL} "
-                    "(for example: `brew install apkeep`, `cargo install apkeep`, or official GitHub releases)."
+                    f"Run `grapk.py install apkeep` to install locked apkeep {LOCKED_APKEEP_VERSION}, "
+                    f"or install manually from {APKEEP_INSTALL_URL}."
                 ),
             )
         return exe

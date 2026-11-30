@@ -32,10 +32,23 @@ class FakeRunner:
 
 class TestGoopdlAdapter(unittest.TestCase):
     def test_missing_binary_raises_dependency_error(self) -> None:
-        adapter = GoopdlAdapter(binary=None, runner=FakeRunner([]))
+        adapter = GoopdlAdapter(binary=None, runner=FakeRunner([]), auto_install=False)
         with unittest.mock.patch("grapk_lib.engines.goopdl.shutil.which", return_value=None):
-            with self.assertRaises(GrapkDependencyError):
-                adapter.require_binary()
+            with unittest.mock.patch("grapk_lib.engines.goopdl.find_managed_tool", return_value=None):
+                with self.assertRaises(GrapkDependencyError):
+                    adapter.require_binary()
+
+    def test_auto_install_invokes_installer_when_missing(self) -> None:
+        adapter = GoopdlAdapter(binary=None, runner=FakeRunner([]), auto_install=True)
+        with unittest.mock.patch("grapk_lib.engines.goopdl.shutil.which", return_value=None):
+            with unittest.mock.patch("grapk_lib.engines.goopdl.find_managed_tool", return_value=None):
+                with unittest.mock.patch(
+                    "grapk_lib.engines.goopdl.ensure_tool_installed",
+                    return_value="/tmp/tools/goopdl/2.0.4/goopdl",
+                ) as ens:
+                    exe = adapter.require_binary()
+        self.assertEqual(exe, "/tmp/tools/goopdl/2.0.4/goopdl")
+        ens.assert_called_once()
 
     def test_search_parses_rich_table(self) -> None:
         table = (

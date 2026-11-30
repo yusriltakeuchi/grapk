@@ -27,7 +27,7 @@ Need an Android APK without juggling different tools, store flags, or split-APK 
 
 Grapk sits on top of two native download engines — **[goopdl](https://villoh.github.io/goopdl/)** for Google Play and **[apkeep](https://github.com/EFForg/apkeep)** for F-Droid, APKPure, and supported alternative stores. It detects the source deterministically, lets you choose how split APKs are packaged before downloading, checks SHA-256 and store digests, and saves everything neatly outside the skill folder.
 
-The skill itself uses only the Python 3.9+ standard library and never auto-installs binaries or silently switches to untrusted mirrors.
+The skill itself uses only the Python 3.9+ standard library. When `goopdl`, `apkeep`, or `APKEditor` is missing, Grapk automatically detects your PC's OS/architecture and installs **version-locked, SHA-256-verified** builds (`goopdl 2.0.4`, `apkeep 1.0.0`, `APKEditor 1.4.9`) into `~/.grapk/tools/` (pass `--no-auto-install` to disable), and never silently switches to untrusted APK mirrors.
 
 ## Quick start
 
@@ -39,7 +39,7 @@ Paste this into Google Antigravity, Claude Code, Codex, or Cursor:
 Install the Grapk skill from https://github.com/yusriltakeuchi/grapk.git into my personal skills directory
 (Antigravity global: ~/.gemini/antigravity-cli/skills/grapk, Antigravity shared: ~/.gemini/skills/grapk,
 Claude Code: ~/.claude/skills/grapk, Codex: ~/.codex/skills/grapk, Cursor: ~/.cursor/skills/grapk).
-Clone to a temp folder, copy skills/grapk there, run `grapk.py doctor`, and ask me before installing goopdl or apkeep if either is missing.
+Clone to a temp folder, copy skills/grapk there, and run `grapk.py doctor --install` (or `grapk.py install`) to check and install version-locked dependencies if missing.
 ```
 
 ### Any agent, with the skills CLI
@@ -107,6 +107,7 @@ Download LocalSend sebagai 1 file .apks bundle.
 ### Use from the terminal (CLI)
 
 ```bash
+python3 skills/grapk/scripts/grapk.py install
 python3 skills/grapk/scripts/grapk.py doctor
 python3 skills/grapk/scripts/grapk.py search "Spotify"
 python3 skills/grapk/scripts/grapk.py download com.spotify.music

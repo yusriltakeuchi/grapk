@@ -51,14 +51,15 @@ Once the user enters an app request (for example `"download apk com.yurani.fuelm
 
 ## 1. Environment & Dependency Check
 
-Run diagnostics **only** when the user asks to check setup/environment, or when an engine command fails:
+Run diagnostics **only** when the user asks to check setup/environment, or when troubleshooting an engine error:
 
 ```bash
 python3 <skill-dir>/scripts/grapk.py doctor --json
+python3 <skill-dir>/scripts/grapk.py install --json
 ```
 
-- Never auto-install `goopdl`, `apkeep`, or `APKEditor` without user approval.
-- When an engine is missing, relay the official installation guidance from `doctor` output.
+- When `goopdl`, `apkeep`, or `APKEditor` (for `--packaging merge`) is missing, `grapk.py` automatically detects the host PC OS/CPU architecture and installs **version-locked, SHA-256-verified** releases into `~/.grapk/tools/` (`goopdl 2.0.4`, `apkeep 1.0.0`, `APKEditor 1.4.9`), outside the skill folder.
+- Pass `--no-auto-install` (or set `GRAPK_AUTO_INSTALL=0`) when running in strict offline/pre-provisioned environments, or `--prefer-managed` to prioritize the locked cache over `PATH`.
 - Never run `goopdl auth logout`, `auth login`, or print credentials/tokens.
 
 ---

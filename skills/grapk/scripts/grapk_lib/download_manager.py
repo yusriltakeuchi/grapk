@@ -87,11 +87,25 @@ class DownloadManager:
         apkeep: Optional[ApkeepAdapter] = None,
         runner: SubprocessRunner = run_subprocess,
         retry_sleep_seconds: float = 1.5,
+        auto_install: bool = False,
+        prefer_managed: Optional[bool] = None,
+        allow_brew_fallback: bool = False,
     ) -> None:
-        self.goopdl = goopdl or GoopdlAdapter(runner=runner)
-        self.apkeep = apkeep or ApkeepAdapter(runner=runner)
+        self.goopdl = goopdl or GoopdlAdapter(
+            runner=runner,
+            auto_install=auto_install,
+            prefer_managed=prefer_managed,
+        )
+        self.apkeep = apkeep or ApkeepAdapter(
+            runner=runner,
+            auto_install=auto_install,
+            prefer_managed=prefer_managed,
+            allow_brew_fallback=allow_brew_fallback,
+        )
         self.runner = runner
         self.retry_sleep_seconds = retry_sleep_seconds
+        self.auto_install = auto_install
+        self.prefer_managed = prefer_managed
 
     def resolve_effective_arch(self, requested_arch: Optional[str]) -> tuple[str, bool, Optional[str]]:
         """Resolve requested architecture or default safely to arm64."""
@@ -280,6 +294,8 @@ class DownloadManager:
             verification=verification,
             acknowledge_merge_resign=acknowledge_merge_resign,
             apkeditor_jar=apkeditor_jar,
+            auto_install=self.auto_install,
+            prefer_managed=self.prefer_managed,
             runner=self.runner,
         )
         warnings.extend(pkg_warnings)
