@@ -1,59 +1,265 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 340" width="880" height="340" role="img" aria-label="Grapk deterministic engine routing and packaging flow">
-  <rect width="880" height="340" rx="16" fill="#0F172A"/>
-  <rect x="16" y="16" width="848" height="308" rx="12" fill="#0F172A" stroke="#1E293B" stroke-width="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 440" width="960" height="440" role="img" aria-label="Grapk deterministic routing, verification, packaging, and device install flow">
+  <defs>
+    <linearGradient id="roCanvasBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090D16"/>
+      <stop offset="100%" stop-color="#0E1525"/>
+    </linearGradient>
+    <linearGradient id="roTopRule" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0.15"/>
+    </linearGradient>
+    <marker id="arrowEmerald" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L7,4 L0,7 Z" fill="#10B981"/>
+    </marker>
+    <marker id="arrowSky" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L7,4 L0,7 Z" fill="#38BDF8"/>
+    </marker>
+    <marker id="arrowSlate" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L7,4 L0,7 Z" fill="#94A3B8"/>
+    </marker>
+    <marker id="arrowWhite" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L7,4 L0,7 Z" fill="#E2E8F0"/>
+    </marker>
+    
+    <linearGradient id="ro_fd_linearGradient5212">
+      <stop style="stop-color:#ffffff;stop-opacity:0.09803922" offset="0" id="stop5214"/>
+      <stop style="stop-color:#ffffff;stop-opacity:0" offset="1" id="stop5216"/>
+    </linearGradient>
+    <radialGradient xlink:href="#ro_fd_linearGradient5212" id="ro_fd_radialGradient5220" cx="-98.23381" cy="3.4695871" fx="-98.23381" fy="3.4695871" r="22.671185" gradientTransform="matrix(0,1.9747624,-2.117225,3.9784049e-8,8.677247,1199.588)" gradientUnits="userSpaceOnUse"/>
+    <filter style="color-interpolation-filters:sRGB" id="ro_fd_filter4175" x="-0.023846937" width="1.0476939" y="-0.02415504" height="1.0483101">
+      <feGaussianBlur stdDeviation="0.45053152" id="feGaussianBlur4177"/>
+    </filter>
+  
+    <linearGradient x1="18" y1="0" x2="18" y2="36" id="ro_hw_grad" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FB6361" offset="0%"/>
+      <stop stop-color="#ED3E45" offset="100%"/>
+    </linearGradient>
+    <linearGradient id="ro_appstore_grad" gradientUnits="userSpaceOnUse" x1="400.05" y1="798.7717" x2="400.05" y2="-1.2283" gradientTransform="matrix(1 0 0 -1 0 798.7717)">
+      <stop offset="0" stop-color="#18BFFB"/>
+      <stop offset="1" stop-color="#2072F3"/>
+    </linearGradient>
+  </defs>
 
-  <!-- Left column: Inputs -->
-  <text x="36" y="48" fill="#94A3B8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" letter-spacing="1.4">1. REQUEST / SOURCE</text>
+  <!-- Base Canvas -->
+  <rect width="960" height="440" rx="16" fill="url(#roCanvasBg)"/>
+  <rect x="0.75" y="0.75" width="958.5" height="438.5" rx="15.5" fill="none" stroke="#1E293B" stroke-width="1.5"/>
 
-  <rect x="36" y="66" width="210" height="62" rx="10" fill="#1E293B" stroke="#10B981" stroke-width="1.5"/>
-  <text x="52" y="92" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700">Google Play / Default</text>
-  <text x="52" y="112" fill="#94A3B8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">Spotify · com.spotify.music</text>
+  <!-- Top Editorial Header -->
+  <text x="36" y="42" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="14" font-weight="800" letter-spacing="0.2">DETERMINISTIC ROUTING ARCHITECTURE</text>
+  <text x="924" y="42" text-anchor="end" fill="#10B981" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700">STRICT ORDER: --source  →  URL  →  GOOGLE PLAY (NO SILENT FALLBACK)</text>
+  <rect x="36" y="54" width="888" height="1.5" fill="url(#roTopRule)"/>
 
-  <rect x="36" y="146" width="210" height="62" rx="10" fill="#1E293B" stroke="#38BDF8" stroke-width="1.5"/>
-  <text x="52" y="172" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700">F-Droid</text>
-  <text x="52" y="192" fill="#94A3B8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">--source f-droid · URL</text>
+  <!-- Column Headers -->
+  <text x="36" y="82" fill="#64748B" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" letter-spacing="1.2">1. STORE SOURCE</text>
+  <text x="346" y="82" fill="#64748B" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" letter-spacing="1.2">2. DETERMINISTIC ENGINE</text>
+  <text x="632" y="82" fill="#64748B" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" letter-spacing="1.2">3. VERIFY, PACKAGE &amp; INSTALL</text>
 
-  <rect x="36" y="226" width="210" height="62" rx="10" fill="#1E293B" stroke="#F59E0B" stroke-width="1.5"/>
-  <text x="52" y="252" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700">APKPure (+ Risk Gate)</text>
-  <text x="52" y="272" fill="#FBBF24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">--acknowledge-apkpure-risk</text>
+  <!-- ==================== COLUMN 1: STORE SOURCES ==================== -->
+  <!-- Lane 1: Google Play (y=96, h=58) -->
+  <g transform="translate(36, 96)">
+    <rect width="272" height="58" rx="8" fill="#111827" stroke="#1E293B" stroke-width="1.2"/>
+    <rect width="3" height="58" rx="1.5" fill="#10B981"/>
+    <g transform="translate(15, 18) scale(0.68)">
+      <path d="M13.54 15.28.12 29.34a3.66 3.66 0 0 0 5.33 2.16l15.1-8.6Z" style="fill:#ea4335"/><path d="m27.11 12.89-6.53-3.74-7.35 6.45 7.38 7.28 6.48-3.7a3.54 3.54 0 0 0 1.5-4.79 3.62 3.62 0 0 0-1.5-1.5z" style="fill:#fbbc04"/><path d="M.12 2.66a3.57 3.57 0 0 0-.12.92v24.84a3.57 3.57 0 0 0 .12.92L14 15.64Z" style="fill:#4285f4"/><path d="m13.64 16 6.94-6.85L5.5.51A3.73 3.73 0 0 0 3.63 0 3.64 3.64 0 0 0 .12 2.65Z" style="fill:#34a853"/>
+    </g>
+    <text x="45" y="25" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700">Google Play</text>
+    <rect x="202" y="12" width="58" height="18" rx="4" fill="#064E3B"/>
+    <text x="231" y="24" text-anchor="middle" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="700">DEFAULT</text>
+    <text x="45" y="43" fill="#94A3B8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">Search · Splits · OBB · Android TV</text>
+  </g>
 
-  <!-- Connector arrows left -> center -->
-  <path d="M246 97 H306" stroke="#10B981" stroke-width="2"/>
-  <path d="M246 177 H306" stroke="#38BDF8" stroke-width="2"/>
-  <path d="M246 257 H306" stroke="#F59E0B" stroke-width="2"/>
+  <!-- Lane 2: F-Droid / Huawei AppGallery / APKPure (y=166, h=68) -->
+  <g transform="translate(36, 166)">
+    <rect width="272" height="68" rx="8" fill="#111827" stroke="#1E293B" stroke-width="1.2"/>
+    <rect width="3" height="68" rx="1.5" fill="#38BDF8"/>
+    <!-- F-Droid -->
+    <g transform="translate(14, 13) scale(0.32)">
+      <g id="layer1" transform="translate(0,-1004.3622)">
+    <path style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:sans-serif;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;text-decoration-style:solid;text-decoration-color:#000000;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;block-progression:tb;writing-mode:lr-tb;baseline-shift:baseline;text-anchor:start;white-space:normal;clip-rule:nonzero;display:inline;overflow:visible;visibility:visible;opacity:1;isolation:auto;mix-blend-mode:normal;color-interpolation:sRGB;color-interpolation-filters:linearRGB;solid-color:#000000;solid-opacity:1;fill:#263238;fill-opacity:0.4;fill-rule:evenodd;stroke:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;filter:url(#ro_fd_filter4175);color-rendering:auto;image-rendering:auto;shape-rendering:auto;text-rendering:auto;enable-background:accumulate" d="m 2.613462,1006.3488 a 1.250125,1.250125 0 0 0 -1.01172,2.0293 l 3.60351,4.6641 c -0.12699,0.3331 -0.20312,0.6915 -0.20312,1.0703 l 0,4 0,2.8652 0,0.1348 c 0,1.662 1.338,3 3,3 l 32,0 c 1.662,0 3,-1.338 3,-3 l 0,-4 0,-2.8652 0,-0.1348 c 0,-0.3803 -0.0771,-0.74 -0.20508,-1.0742 l 3.60156,-4.6602 a 1.250125,1.250125 0 0 0 -1.04882,-2.0273 1.250125,1.250125 0 0 0 -0.92969,0.498 l -3.43164,4.4414 c -0.31022,-0.1079 -0.63841,-0.1777 -0.98633,-0.1777 l -32,0 c -0.34857,0 -0.67757,0.069 -0.98828,0.1777 l -3.4336,-4.4414 a 1.250125,1.250125 0 0 0 -0.96679,-0.5 z m 5.38867,18.7637 c -0.20775,0 -0.40983,0.021 -0.60547,0.061 -1.36951,0.2761 -2.39453,1.4698 -2.39453,2.9101 l 0,0.029 0,19.7793 0,0.029 0,0.1914 c 0,1.662 1.338,3 3,3 l 32,0 c 1.662,0 3,-1.338 3,-3 l 0,-20 0,-0.029 c 0,-1.4403 -1.02502,-2.634 -2.39453,-2.9101 -0.19565,-0.039 -0.39772,-0.061 -0.60547,-0.061 l -32,0 z" id="path4192"/>
+    <g id="g5012">
+      <g id="g4179" transform="matrix(-1,0,0,1,47.999779,0)">
+        <path style="fill:#8ab000;fill-opacity:1;fill-rule:evenodd;stroke:#769616;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" d="m 2.5889342,1006.8622 4.25,5.5" id="path4181"/>
+        <path id="path4183" d="m 2.6113281,1005.6094 c -0.4534623,0.012 -0.7616975,0.189 -0.9807462,0.4486 2.0269314,2.4089 2.368401,2.7916 5.1354735,6.2214 1.0195329,1.319 2.0816026,0.6373 1.0620696,-0.6817 l -4.25,-5.5 c -0.2289894,-0.3056 -0.5850813,-0.478 -0.9667969,-0.4883 z" style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:sans-serif;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;text-decoration-style:solid;text-decoration-color:#000000;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;block-progression:tb;writing-mode:lr-tb;baseline-shift:baseline;text-anchor:start;white-space:normal;clip-rule:nonzero;display:inline;overflow:visible;visibility:visible;opacity:1;isolation:auto;mix-blend-mode:normal;color-interpolation:sRGB;color-interpolation-filters:linearRGB;solid-color:#000000;solid-opacity:1;fill:#ffffff;fill-opacity:0.29803923;fill-rule:evenodd;stroke:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;color-rendering:auto;image-rendering:auto;shape-rendering:auto;text-rendering:auto;enable-background:accumulate"/>
+        <path id="path4185" d="m 1.6220992,1006.0705 c -0.1238933,0.1479 -0.561176,0.8046 -0.02249,1.5562 l 4.25,5.5 c 1.0195329,1.319 1.1498748,-0.6123 1.1498748,-0.6123 0,0 -3.7344514,-4.51 -5.3773848,-6.4439 z" style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:sans-serif;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;text-decoration-style:solid;text-decoration-color:#000000;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;block-progression:tb;writing-mode:lr-tb;baseline-shift:baseline;text-anchor:start;white-space:normal;clip-rule:nonzero;display:inline;overflow:visible;visibility:visible;opacity:1;isolation:auto;mix-blend-mode:normal;color-interpolation:sRGB;color-interpolation-filters:linearRGB;solid-color:#000000;solid-opacity:1;fill:#263238;fill-opacity:0.2;fill-rule:evenodd;stroke:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;color-rendering:auto;image-rendering:auto;shape-rendering:auto;text-rendering:auto;enable-background:accumulate"/>
+        <path id="path4187" d="m 2.3378905,1005.8443 c -0.438175,0 -0.959862,0.1416 -0.8242183,0.7986 0.103561,0.5016 4.6608262,6.0744 4.6608262,6.0744 1.0195329,1.319 2.4934721,0.6763 1.4739391,-0.6425 l -4.234375,-5.4727 c -0.2602394,-0.29 -0.6085188,-0.7436 -1.076172,-0.7578 z" style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:sans-serif;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;text-decoration-style:solid;text-decoration-color:#000000;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;block-progression:tb;writing-mode:lr-tb;baseline-shift:baseline;text-anchor:start;white-space:normal;clip-rule:nonzero;display:inline;overflow:visible;visibility:visible;opacity:1;isolation:auto;mix-blend-mode:normal;color-interpolation:sRGB;color-interpolation-filters:linearRGB;solid-color:#000000;solid-opacity:1;fill:#8ab000;fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;color-rendering:auto;image-rendering:auto;shape-rendering:auto;text-rendering:auto;enable-background:accumulate"/>
+      </g>
+      <g id="g4955">
+        <path id="path4945" d="m 2.5889342,1006.8622 4.25,5.5" style="fill:#8ab000;fill-opacity:1;fill-rule:evenodd;stroke:#769616;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1"/>
+        <path style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:sans-serif;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;text-decoration-style:solid;text-decoration-color:#000000;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;block-progression:tb;writing-mode:lr-tb;baseline-shift:baseline;text-anchor:start;white-space:normal;clip-rule:nonzero;display:inline;overflow:visible;visibility:visible;opacity:1;isolation:auto;mix-blend-mode:normal;color-interpolation:sRGB;color-interpolation-filters:linearRGB;solid-color:#000000;solid-opacity:1;fill:#ffffff;fill-opacity:0.29803923;fill-rule:evenodd;stroke:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;color-rendering:auto;image-rendering:auto;shape-rendering:auto;text-rendering:auto;enable-background:accumulate" d="m 2.6113281,1005.6094 c -0.4534623,0.012 -0.7616975,0.189 -0.9807462,0.4486 2.0269314,2.4089 2.368401,2.7916 5.1354735,6.2214 1.0195329,1.319 2.0816026,0.6373 1.0620696,-0.6817 l -4.25,-5.5 c -0.2289894,-0.3056 -0.5850813,-0.478 -0.9667969,-0.4883 z" id="path4947"/>
+        <path style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:sans-serif;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;text-decoration-style:solid;text-decoration-color:#000000;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;block-progression:tb;writing-mode:lr-tb;baseline-shift:baseline;text-anchor:start;white-space:normal;clip-rule:nonzero;display:inline;overflow:visible;visibility:visible;opacity:1;isolation:auto;mix-blend-mode:normal;color-interpolation:sRGB;color-interpolation-filters:linearRGB;solid-color:#000000;solid-opacity:1;fill:#263238;fill-opacity:0.2;fill-rule:evenodd;stroke:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;color-rendering:auto;image-rendering:auto;shape-rendering:auto;text-rendering:auto;enable-background:accumulate" d="m 1.6220992,1006.0705 c -0.1238933,0.1479 -0.561176,0.8046 -0.02249,1.5562 l 4.25,5.5 c 1.0195329,1.319 1.1498748,-0.6123 1.1498748,-0.6123 0,0 -3.7344514,-4.51 -5.3773848,-6.4439 z" id="path4951"/>
+        <path style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:sans-serif;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;text-decoration-style:solid;text-decoration-color:#000000;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;block-progression:tb;writing-mode:lr-tb;baseline-shift:baseline;text-anchor:start;white-space:normal;clip-rule:nonzero;display:inline;overflow:visible;visibility:visible;opacity:1;isolation:auto;mix-blend-mode:normal;color-interpolation:sRGB;color-interpolation-filters:linearRGB;solid-color:#000000;solid-opacity:1;fill:#8ab000;fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;color-rendering:auto;image-rendering:auto;shape-rendering:auto;text-rendering:auto;enable-background:accumulate" d="m 2.3378905,1005.8443 c -0.438175,0 -0.959862,0.1416 -0.8242183,0.7986 0.103561,0.5016 4.6608262,6.0744 4.6608262,6.0744 1.0195329,1.319 2.4934721,0.6763 1.4739391,-0.6425 l -4.234375,-5.4727 c -0.2602394,-0.29 -0.6085188,-0.7436 -1.076172,-0.7578 z" id="path4925"/>
+      </g>
+      <g transform="translate(42,0)" id="g4967">
+        <rect style="opacity:1;fill:#aeea00;fill-opacity:1;stroke:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:3;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1" id="rect4144" width="38" height="13" x="-37" y="1010.3622" rx="3" ry="3"/>
+        <rect ry="3" rx="3" y="1013.3622" x="-37" height="10" width="38" id="rect4961" style="opacity:1;fill:#263238;fill-opacity:0.2;stroke:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:3;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"/>
+        <rect ry="3" rx="3" y="1010.3622" x="-37" height="10" width="38" id="rect4963" style="opacity:1;fill:#ffffff;fill-opacity:0.29803923;stroke:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:3;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"/>
+        <rect ry="2.5384617" rx="3" y="1011.3622" x="-37" height="11" width="38" id="rect4965" style="opacity:1;fill:#aeea00;fill-opacity:1;stroke:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:3;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"/>
+      </g>
+      <g id="g4979">
+        <rect style="opacity:1;fill:#1976d2;fill-opacity:1;stroke:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:3;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1" id="rect4146" width="38" height="26" x="5" y="1024.3622" rx="3" ry="3"/>
+        <rect ry="3" rx="3" y="1037.3622" x="5" height="13" width="38" id="rect4973" style="opacity:1;fill:#263238;fill-opacity:0.2;stroke:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:3;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"/>
+        <rect ry="3" rx="3" y="1024.3622" x="5" height="13" width="38" id="rect4975" style="opacity:1;fill:#ffffff;fill-opacity:0.2;stroke:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:3;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"/>
+        <rect ry="2.7692308" rx="3" y="1025.3622" x="5" height="24" width="38" id="rect4977" style="opacity:1;fill:#1976d2;fill-opacity:1;stroke:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:3;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1"/>
+      </g>
+      <g transform="translate(0,1013.3622)" id="g4211">
+        <path style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:sans-serif;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;text-decoration-style:solid;text-decoration-color:#000000;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;block-progression:tb;writing-mode:lr-tb;baseline-shift:baseline;text-anchor:start;white-space:normal;clip-rule:nonzero;display:inline;overflow:visible;visibility:visible;opacity:1;isolation:auto;mix-blend-mode:normal;color-interpolation:sRGB;color-interpolation-filters:linearRGB;solid-color:#000000;solid-opacity:1;fill:#0d47a1;fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;color-rendering:auto;image-rendering:auto;shape-rendering:auto;text-rendering:auto;enable-background:accumulate" d="m 24,17.75 c -2.880662,0 -5.319789,1.984685 -6.033203,4.650391 l 3.212891,0 C 21.734004,21.415044 22.774798,20.75 24,20.75 c 1.812692,0 3.25,1.437308 3.25,3.25 0,1.812693 -1.437308,3.25 -3.25,3.25 -1.307381,0 -2.411251,-0.75269 -2.929688,-1.849609 l -3.154296,0 C 18.558263,28.166146 21.04791,30.25 24,30.25 c 3.434013,0 6.25,-2.815987 6.25,-6.25 0,-3.434012 -2.815987,-6.25 -6.25,-6.25 z" id="path4161"/>
+        <circle style="opacity:1;fill:none;fill-opacity:0.40392157;stroke:#0d47a1;stroke-width:1.89999998;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1" id="path4209" cx="24" cy="24" r="9.5500002"/>
+      </g>
+      <g id="g4989" transform="translate(0,0.50001738)">
+        <ellipse cy="1016.4872" cx="14.375" id="circle4985" style="opacity:1;fill:#263238;fill-opacity:0.2;stroke:none;stroke-width:1.89999998;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:0.69721117" rx="3.375" ry="3.875"/>
+        <circle style="opacity:1;fill:#ffffff;fill-opacity:1;stroke:none;stroke-width:1.89999998;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:0.69721117" id="path4859" cx="14.375" cy="1016.9872" r="3.375"/>
+      </g>
+      <g transform="translate(19.5,0.50001738)" id="g4171">
+        <ellipse ry="3.875" rx="3.375" style="opacity:1;fill:#263238;fill-opacity:0.2;stroke:none;stroke-width:1.89999998;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:0.69721117" id="ellipse4175" cx="14.375" cy="1016.4872"/>
+        <circle r="3.375" cy="1016.9872" cx="14.375" id="circle4177" style="opacity:1;fill:#ffffff;fill-opacity:1;stroke:none;stroke-width:1.89999998;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:0.69721117"/>
+      </g>
+    </g>
+    <path id="path5128" d="m 2.613462,1005.5987 a 1.250125,1.250125 0 0 0 -1.01172,2.0293 l 3.60351,4.6641 c -0.12699,0.3331 -0.20312,0.6915 -0.20312,1.0703 l 0,4 0,2.8652 0,0.1348 c 0,1.662 1.338,3 3,3 l 32,0 c 1.662,0 3,-1.338 3,-3 l 0,-4 0,-2.8652 0,-0.1348 c 0,-0.3803 -0.0771,-0.74 -0.20508,-1.0742 l 3.60156,-4.6602 a 1.250125,1.250125 0 0 0 -1.04882,-2.0273 1.250125,1.250125 0 0 0 -0.92969,0.498 l -3.43164,4.4414 c -0.31022,-0.1079 -0.63841,-0.1777 -0.98633,-0.1777 l -32,0 c -0.34857,0 -0.67757,0.069 -0.98828,0.1777 l -3.4336,-4.4414 a 1.250125,1.250125 0 0 0 -0.96679,-0.5 z m 5.38867,18.7637 c -0.20775,0 -0.40983,0.021 -0.60547,0.061 -1.36951,0.2761 -2.39453,1.4698 -2.39453,2.9101 l 0,0.029 0,19.7793 0,0.029 0,0.1914 c 0,1.662 1.338,3 3,3 l 32,0 c 1.662,0 3,-1.338 3,-3 l 0,-20 0,-0.029 c 0,-1.4403 -1.02502,-2.634 -2.39453,-2.9101 -0.19565,-0.039 -0.39772,-0.061 -0.60547,-0.061 l -32,0 z" style="color:#000000;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-size:medium;line-height:normal;font-family:sans-serif;text-indent:0;text-align:start;text-decoration:none;text-decoration-line:none;text-decoration-style:solid;text-decoration-color:#000000;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;block-progression:tb;writing-mode:lr-tb;baseline-shift:baseline;text-anchor:start;white-space:normal;clip-rule:nonzero;display:inline;overflow:visible;visibility:visible;opacity:1;isolation:auto;mix-blend-mode:normal;color-interpolation:sRGB;color-interpolation-filters:linearRGB;solid-color:#000000;solid-opacity:1;fill:url(#ro_fd_radialGradient5220);fill-opacity:1;fill-rule:evenodd;stroke:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;color-rendering:auto;image-rendering:auto;shape-rendering:auto;text-rendering:auto;enable-background:accumulate"/>
+  </g>
+    </g>
+    <text x="34" y="25" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="700">F-Droid</text>
+    <!-- Huawei AppGallery -->
+    <g transform="translate(106, 13) scale(0.42)">
+      <path
+         d="M 10.101,0 C 2.7051128,0 0,2.704641 0,10.099029 V 25.900971 C 0,33.295359 2.7051128,36 10.101,36 H 25.894186 C 33.289863,36 36,33.295359 36,25.900971 V 10.099029 C 36,2.704641 33.294887,0 25.899,0 Z"
+         id="Fill-1"
+         fill="url(#ro_hw_grad)"
+         style="fill:url(#ro_hw_grad)" />
+<path
+         d="m 15.703052,20.879251 h 1.445267 l -0.725093,-1.68629 z m -0.355892,0.8498 -0.428806,0.981162 h -0.976243 l 2.076035,-4.709924 h 0.843724 l 2.067644,4.709924 H 17.92723 l -0.423308,-0.981162 z m 15.709293,0.97769 H 32 V 18 h -0.943547 z m -3.755381,-2.021928 h 1.73924 v -0.858191 h -1.73924 v -0.96467 h 2.524806 v -0.85848 h -3.468064 v 4.706451 h 3.558917 v -0.85848 H 27.301072 Z M 23.552056,21.24093 22.482355,18 h -0.780647 l -1.069701,3.24093 -1.041055,-3.238326 h -1.017908 l 1.642888,4.710213 h 0.791353 l 1.071437,-3.093944 1.071437,3.093944 h 0.798297 l 1.638548,-4.710213 H 24.595426 Z M 12.501762,20.697833 c 0,0.76618 -0.380486,1.1756 -1.071437,1.1756 -0.694712,0 -1.077223,-0.421283 -1.077223,-1.208296 V 18.003183 H 9.3968234 v 2.69465 c 0,1.32548 0.7366666,2.085584 2.0204816,2.085584 1.296545,0 2.039867,-0.774571 2.039867,-2.124935 v -2.658193 h -0.95541 z M 7.1153548,18.000289 h 0.9556995 v 4.712817 H 7.1153548 V 20.799103 H 4.9562782 v 1.914003 H 4 v -4.712817 h 0.9562782 v 1.900983 h 2.1590766 z"
+         id="path14"
+         fill="#ffffff" />
+<path
+         d="M 18,12 C 14.691262,12 12,9.3084491 12,6 h 0.847512 c 0,2.8408565 2.311632,5.152199 5.152488,5.152199 2.840856,0 5.152488,-2.3113425 5.152488,-5.152199 H 24 c 0,3.3084491 -2.691551,6 -6,6"
+         id="Fill-3"
+         fill="#ffffff" />
+    </g>
+    <text x="126" y="25" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="700">Huawei AppGallery</text>
+    <!-- APKPure + opt-in risk badge -->
+    <image x="14" y="40" width="15" height="15" href="data:image/png;base64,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" preserveAspectRatio="xMidYMid meet"/>
+    <text x="34" y="51.5" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="700">APKPure</text>
+    <rect x="92" y="39" width="170" height="17" rx="4" fill="#451A03" stroke="#D97706" stroke-opacity="0.6" stroke-width="0.8"/>
+    <text x="177" y="50.5" text-anchor="middle" fill="#FBBF24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.2" font-weight="600">--acknowledge-apkpure-risk</text>
+  </g>
 
-  <!-- Center column: Deterministic Engines -->
-  <text x="314" y="48" fill="#94A3B8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" letter-spacing="1.4">2. DETERMINISTIC ROUTER</text>
+  <!-- Lane 3: Samsung / APKCombo / APKMirror / Aptoide (y=246, h=68) -->
+  <g transform="translate(36, 246)">
+    <rect width="272" height="68" rx="8" fill="#111827" stroke="#1E293B" stroke-width="1.2"/>
+    <rect width="3" height="68" rx="1.5" fill="#94A3B8"/>
+    <!-- Samsung Galaxy Store -->
+    <image x="14" y="13" width="16" height="16" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAARGVYSWZNTQAqAAAACAABh2kABAAAAAEAAAAaAAAAAAADoAEAAwAAAAEAAQAAoAIABAAAAAEAAABAoAMABAAAAAEAAABAAAAAAEZRQrAAAAHLaVRYdFhNTDpjb20uYWRvYmUueG1wAAAAAAA8eDp4bXBtZXRhIHhtbG5zOng9ImFkb2JlOm5zOm1ldGEvIiB4OnhtcHRrPSJYTVAgQ29yZSA2LjAuMCI+CiAgIDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+CiAgICAgIDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiCiAgICAgICAgICAgIHhtbG5zOmV4aWY9Imh0dHA6Ly9ucy5hZG9iZS5jb20vZXhpZi8xLjAvIj4KICAgICAgICAgPGV4aWY6Q29sb3JTcGFjZT4xPC9leGlmOkNvbG9yU3BhY2U+CiAgICAgICAgIDxleGlmOlBpeGVsWERpbWVuc2lvbj40MzI8L2V4aWY6UGl4ZWxYRGltZW5zaW9uPgogICAgICAgICA8ZXhpZjpQaXhlbFlEaW1lbnNpb24+NDMyPC9leGlmOlBpeGVsWURpbWVuc2lvbj4KICAgICAgPC9yZGY6RGVzY3JpcHRpb24+CiAgIDwvcmRmOlJERj4KPC94OnhtcG1ldGE+CqUmNDwAABJ8SURBVHgBzVtrjB1HlT7V986dGVu2wfaMndjGZIlMyMPBCcHLY0OQQRsHCRIeAYVXEFJARkQYiawiItYSBARI2f2zAVkIQYSQwBuZBZGYHyEooBg7CSaGQGKw8/ADezwTx3HsmfG93bXfd6pO37o993o8JIQpu7qqTp2qOt9Xp6q6b/c4+QcEf9EHGnLy1Qslaw2JuGGpy2IMs1iy7ALJ/GrJ3AqkQ5LJIKKgPI54VJzbj/JuqfnHkY5KzTGOSKs4KifOH3OPfKr5UpvrXooO/dLPDklRXwNQawFkjdRklThZinQBQNclqxEkogcfBVKM6pCHOMhjWoNOLeqyXmPRgv5xxMNSy/ag310gdIe03C5379eOvlj7/24C/PyNCwHgaoB6H0C8GXFpABoNV7DIhxmOKYGmoJEnaJV1qVPSYn1KjuQkB4S4BzHu3VIb3+a2/Nez6GHGYcYE+MGNy6TPfwru+jHM7ko13tEgjN0TCOtSoEl+WgLSfpN2GQarw1s4rhRPo//vI7PZbbn9ICVnG7T52Sh7ualPBud8BjP+Bcnq5wpB6yyjtQF3qYFpHjodQJO6Djn7Qp0ujZi3vlMCodJBaA1KXDpF85AUxTdl4XP/4zZvPqv9gl1NG3z/Z1aB7jvh4ut0Dds6plFqDLpQQ1FgSpmCiOW0rirvIAD6VfDVMvtO+7PxhEuPdbjkzfsk9xvc1jv2QHLGwOZnDL5+89slr/9SfLZOsB+JxyaGsTQWyFhe01hmjx3yZAiTJyLN0nhGC9VyhxyVVl+2QccFvLJ1GiTA1pq/z78Xtk8TzkiAl5uvliLbKt4tC+A5CHo0EGeb0gjTncagEhj1SpDIdM1bZzQqMYwkiCzHPrXVX7fhatPqlvYkwMtn34gGP5TCLxAPZg2AR4b5crxYrtZrmReENF8KNNN5IUiGEmyPPK1mVP04MO2iUfRQDlhwCyhwDLsf+vduuAKFrsGG7Kj08ulhL32/dlJb5XHkqJINWKaQmiEqi+Vea7yUR0M5ImXcA5j2oRPGuvVTSXWsqKt5dlABreBJAImIdTwtivwJCK90W789wlZpqKeFMp81vuF8fZX3YSNlV9z3FLClFMYxtB2NMpmlrGCeIUfDFgqvGBBZsVDk3FeKzEee7U6Oi4w8F+LkpEg/zALWKZG6JkdWO1egHISGxWjgOXgODPXaa6XV/AYUbkTsCOyuIzTrN19dL2o/9z7HcOiAfcegyjTCDEmPJpVDg6nNtqYo51hC5ywQeceFIlecJzI8X6QRQca+pYUNdvS4yKP7RB7ChJ04KTIAnfSUSPNqGJemgWZKe2O5zBMAogM7eetd7qff22ZDMu0gwAvu4WvnPCC+tpaur2NoR+0mHSQoERF0ClzzkPNWlu3f8TqR67EMF88LZBQwkvcM2lm0gvk6GnIZHH1e5N6dIo/tC0SRyBS89os+DGzXlGNTJ9rAySryHdI4eaXbskV3SSjofDENobbsGowUwFOiBuLCVPORE/Rr3qYDxDHaMtZDicfkDf8qctNVcPc5IpNwR8p500IP6EPah5Quz7s6LpNJeMJCEPXhdSJXvR76mAgbn8SqHei3K2i0VzkNYj6mzOfo18laafYDYztg5BA8zjrvPrfBeRiiC56DoI4Der3EfBSjz3aIiqqGfIFMEwo3YNavvQx5DM7A2SUBf8bd6p5DIsdeCDO7FEvigmUi5w2jDB0SwRlfj4OIa3jnnwJR7F+BcXDEXiSo11KHdlGPKaOOvwG5/0NXFAQ+mfGNmy/2RfYwcv2qr5XQUTVqIGi+LVN7OCsWzU255q9YKXIbyKars2E/iH0SD28//q3IX/4GEQzrQxXboErmoHDJCpF3rxVZ8goARx90W+4Nd90rcng0nBA8khWUpQRKkGlKQyljGvNMWXZ+UmrFG9zWH/0Rle0lUBTuWif1fqorLRjbM6MAKERAUS+ahq45jkYbh2W69wcx+3RrDkpX/wNm/es/R7o/9Em3px5T2/V3PynyHYA9SLBglW0H+7EU1kRLU5AE2KOcEmJ5082yfmn6a4mEgXMHoJsy79w1umlVABMX6iJ4FLqRQCW1BZlJzMzq5SKrlsD1OYsYYuSEyLfuFzk+HlwZ6joxbMfAPhlJxLPQ/d8HRE7hODQPeA2Wx7JF8AYsBx0I/Sogpoi6YUcyDHAwKNYnRPF2Xopr/KZNil0vEwOjK4Fxdegc9QpYkZbGld5Asd4Z0hhupqcxUUhzxCZiMSFy2UoqwWAMzFncgpX115FAzinoMI4D4DjSiRgnkXKTZN9PYn94EB6qOzf6oCeddy7anYI+SGScjKmVW+ivBB8Jsllnanluqh6/Sv3+8VehAX5bQRgoGtipsrmFi5tVOTORBF07aEdl7Oxu7Xkia1awI0o0qArVSel7wCU3NgpzxEvgEa/CzQ83QWBRYEw1opHlCZh5jjSE+4ZFiMxzY/w3LAPeF9jRqmMDmFoFnb1Pijz+lzC+yRQ06spyzGfZXDk9cTkqnlICsGm/MaPluttDrIMgZWAbWxY81mCM+/aHRF6/TKvP6rJ6Brq9Oly+ROQNF/WqFdn3tMjnboW9CSlV4FZWPAWOGLk7ECByaYZKw0+/LzmwjBKBJjzDuanNtsBlQu/jsuvlJcRAEug9Pr+UpbqXGwdazv+LVsR6TejOGiIZRgRl6n6htuv113tFbr+XPIp8cb3IW1/TVW1a4Z/3ifwI/XCTux5H6oXn927CmS83RCKNUW1NyuyBTgLM/qqrsKgGhxc7aQ17VYTFJXCyRG0kKjMigqzn9dlT4j9yl8gzh0NXT+Dsf/g/cHc3p2eTrhUvYMP7b/SzH8enx9508IDIHf8pMm9uV/WAlxscIiernCSCiDGVeT8sg4OLs6Y7PQyNebgPDOBLAkiGxTAmieCR2F4qXWwZxd3dITzUSD+GbYg8jac8ymYajqPN6Bi6gV83EI+CyOfxjNAzEGQkQPcBTrOVmbJsMqZ+nhSTwzila0tqroafN0vkbSIoUjEuFTJQ0z3gfYisvxB1PJYmxTNP2UzDMNqseS0elQH6FOLlF+MpcujMvZRLIAFOEvR4jCToUgEBznPfX1JHZhF+78OsFsCakMChSCovHeKOAhU6A+7u3A8+Jv7u1egabd+P44t3fDMNfEj6/CdF1l6ClujnLWvbN1Fd+4IOCdAlwCYoBwBTU62DV/liETZBx9/OtEs26ciouELLNPi1PX7ocJ/AU+CLDXMGRd75trPshQRgr1AvYJOIJl332lOJkqXldedqlwa2EmSabStqzoqRLO1rtl3UA3gzRwBmsKU0Fnkr8p6m8JfCA/zFugGyviNEQqyB8TNrCaChXO9cBikBBGUgmGdAOehczD1gqW6AVZ2gWVn/ECoRxoYpzYaUoOISqJqn2CoAQ3Epdho3n4eC7QPTQtHTYFqtl1+BgIyAzl37DLb4+fCA4B8Vfno3qrLbW/NlrgECOwXOlgBgpwfgkJWpB2wvoLN2DwCKchPEEWehxFFmrIbp83XcAhyp+Wwo17uktK6St/aWVqr/+UV6AE8AboRc1NFQde2q0ShT5OUI74D+mNm6pnBKpHIinLUeQKTxRsiWgqYgw8pKDMmBXnheAPZMHhVcpiBXUgg+VIXnAJI2i4MBtVS9gR4RvaIkhCQoMY/WkRwwbzFoHSBJQKpg3mLKsyaF1XoKAJF5bPnUpiACDsNDkE4O4EZIxvgorKCtsgrK2lPeS6fa5uUuK4A429jYgqE0FjG1WUmBgLfI3o/V81pxpFk4/Crm+MFLO2gjK1onKM/mPaB0fSKhzQSB2OEJEQuf/kSO1AF9BKITzrkF0Q8gZ4iKoaBXIy8RzaIsZxQewAjTA/CYpmSoxVAoHH5/z0aywflzRgvnR2qhVWhYWecEHkgkKdq7djPrLgQfNrdARLnrc8NLYpCP4AfE0cw9tWnCuWwvngoDuARfAE5BBJ7UzTrwuotFD1AiLB+BK+hIEHV9vtf96qkJu2XabTNrs61vgxR4wK+A1TNmMQv6s5d5gQFnuUJGePm7m5jCTzWZ38n1P+VnMUWNi7k9d07i53u72Rb4Ck6BAjiD2gyZrt3owWo88lQp/E6qKQGNbOCRyfz0SdwRzi3UlViFYMA1Hy7cX/0B/NA5iLe55a8trLNADYaYlj+na8tQpXUoqzN1l4dntNiH9ZWm2lYv6AdAj+zHkJxpoKNYgXMMEgNBSkThT+Kt9CM0JnjAYXkGPxLvrrvsTafTXZQaDGyvaRgw/x3unfjCk6+9NHAgZkgt8/QlpVnzkXLkg8wpKTQ0umuUW31nyjGs35iWY3BMDFwHjMORAL3FpRzAOYFqIlKdTKb0Cr9bfnX0GWopAU42FeP+1nuwEb4pDM4qBGvPDP6HzpDFOz7XDw/ghwwMYU0xgxgICK9pCLIKgG1Mjo1X86mMdfRD/khrfbG+klcJiGb/NdhSAxT1AFTQDAbOuo5P0BSyjCSXe5Cw0+gByGSZ+0nTtW7DZyL4RoCD6ZCoiY2ojX74ytuPnRK3Cq8T+DmL6rICbdKopES5sq/joTtawD6pb3nqEThlBjamZbnSv44bd64GviE4diS8na5zabIvdMWLkhDzLOf4QKJwP6GEgSNraBy5/bHC+wca+LafbXRDpLH4r0FTluHc9+/BEQr3HQTr+sYX3XBjtI+cKEvKDnmHd3cW9XU33zEy0n3LFL/PYCYdZEx1Vjm7BKWzHPMsm6x/Dh4B8Fr9t3iFpre3JA7Rzn0SZXne6wKjPHjssYiq7QF88TVZu+1O/Fj6TkVdBc4WlAGM3zMi+ebfSPahy8QtwQdNJY2VWcKMtjcz1JVLJepNKVMeZ169wfRiWnoYjYGMwMbwLcHPvit+7xNYmpQTPCeKeVzY1Lwu5O+MUioENc3h4i/a1JgYaz3Qn9XXTvLJyjpJNVWGQcj6/Ia4V79S3AAZgEwBwTOYxg3O8WjSvycIMryHjGVugPgKVeuiDuraZeizbdpe89gbdBzUn8b7w4N/FXnh2fjGmnWKEu1gk50ABMJj0rsd8typK91j+mUHdKCi1+Qycc6X/h0vC+5p4StpdqXBtAy8GUCS+PlZCSQazQ8tIrBAAMtB5jSN9dKEwVZXqS+JSkgpyeDnuyCHFuqHWbSUBHP8Kgk0mmSgspBr3PbJX0BQBoNWCpgZP/e27w24xscn+KmsaVTB62CcOe7WHNxmq50Ps2lgqUswscxUiWM5kaGftpcEeduLOsdoj9sG35UEkpS777vtzRuJLw303SmhlddvOS2tJ7AUQp2BJ9COSOYj+0zLXdwMsnqrY7lbSFi240qZp5y7SEj5DlNnk2V75jdZWaYu9intB+NlsKUosEE0b+k2clcC5h3ZNIJfBz6aS36sjw9JBlpn3cAEkGEWCIzkWF3c/ExfSQowAmHUR6CtXUMETNdVIAnwBLxnvcaoX5IRSFDyCn8Mtn0Uf16Fp7+poSsBVGvs//JD+KX4Brj28YYehzSaAAmU4A0k5aEcSLB81I/g2+RAvWuA0eXsR4USPLzA6mymIzlKqwEvCcGxG/LH0esNAP9Q1yEh7EkAGwwc+Mq2ZpFfh7uyAwP6uGzgK6mCbAPvPPpIRK/Qq87IYDvLI1WXiamRA/CBhLbc6YORO4AbnuvcdtnWa3TKz0gAFQYPfvX+U30T65rSvI8k4ISANM6+zW7F1duzHQH2PNM5QhoCCAWUgrW8zb6lHfIw645/pJm7+wB+ndvRuj/tvVt+WgLYaP6+O/b0DT23ftI3NwLcoQFX1z/sCEDpDQBqIC1VctiaJFhkuVuIs2dVVC/BxTxmvJMYmB6XBd9r6Kx7dwib40bJx9e7nZO4XZ0+cOQZBb9847JWvbgJf0/w8T4nK7kntHBc5vEY1JsU9YhwRPKoC0cl01QWyuGI4/JB2c557CnhCCW5aRseuaGccQzu8Lr55k+BjbswK5vd9rGDEJ51mDEB1vPx5Z9cONBo4C+y8vdlkr8ZH3ku5YeeuEXExGD7xE1SgZRPdQSngGI+bJpGQKgvgUYiwt0e2xX4sJQ6iG3A7BefoeUPFr64+2Sjb9uC7QdwOzjz8HcTkA514vxPDOGjmDV4KsGHPMUaAF+FW9KlIGNBDX98lHFZ0Hj9raGFBzIQQ3JITJxtphl1DCyJgB7+tUAePjsrDgP0HhCyK8taO/BXYbvcrsP4dOzFhZeEgKoJ/vKb+k6OHVs0d0CGWoUfdtJcXNTyxTXvL8BSwSc5+QoAWYxlNOgAGuDH4QGjPsv3Z1I8Cv95vC/LR3H2MY7gRuaoDAzgz+cfwa3pSxv+H9pDZlUgWCVKAAAAAElFTkSuQmCC" preserveAspectRatio="xMidYMid meet"/>
+    <text x="35" y="25" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="700">Galaxy Store</text>
+    <!-- APKCombo -->
+    <g transform="translate(142, 13) scale(0.11)">
+      <path fill="#2FBF7F" d="M36 0h18v9H36zM90 0h18v9H90zM45 9h54v9H45zM45 18h54v9H45zM36 27h18v9H36zM63 27h18v9H63zM90 27h18v9H90zM36 36h72v9H36zM9 45h18v9H9zM117 45h18v9H117zM9 54h18v9H9zM36 54h72v9H36zM117 54h18v9H117zM9 63h18v9H9zM36 63h54v9H36zM99 63h9v9H99zM117 63h18v9H117zM9 72h18v9H9zM36 72h45v9H36zM90 72h18v9H90zM117 72h18v9H117zM9 81h18v9H9zM36 81h18v9H36zM63 81h9v9H63zM81 81h27v9H81zM117 81h18v9H117zM9 90h18v9H9zM36 90h27v9H36zM72 90h36v9H72zM117 90h18v9H117zM36 99h72v9H36zM36 108h72v9H36zM45 117h18v9H45zM81 117h18v9H81zM45 126h18v9H45zM81 126h18v9H81zM45 135h18v9H45zM81 135h18v9H81z"/>
+    </g>
+    <text x="163" y="25" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="700">APKCombo</text>
+    <!-- APKMirror -->
+    <image x="14" y="40" width="15" height="15" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAMAAAAKE/YAAAABgFBMVEUAAAD3jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx73jx7yufKsAAAAf3RSTlMAAgQGCAoMDhASFBYYGhweICIkJigqLC4wMjQ2ODo8PkBCREZISkxOUFJUVlhaXF5gYmRmaGpsbnBydHZ4enx+gYOFh4mLjY+Rk5WXmZudn6Gjpaepq62vsbO1t7m7vb/Bw8XHycvNz9HT1dfZ293f4ePl5+nr7e/x8/X3+fv9RzjXsgAABqdJREFUeNrsz3szlGEYBvB70YkYlHKtjPOxyGQMCRnkPHIaEnKWnCLWYnff66s3Smaxh/ee2ed5/2h/3+AnaWlpaWlpaf+tJ/lqheK1TarticeKqeawXLw1RrULzoinHl5Q6/Kc4WzxUivVdkl2ipe2qbZOct8n3vFTbeeYJCvEOxNUm+aVWfHMowtqnU/xSjhHvNJGtZlD/tElXtmhWif/OvSJN0qp9n2U16rEG5NU69nntTnxxOMQtYKN/CfyVLzQTrWpYd7oFi/sUq3hB2/89Il9ZVTbqmGUarFvmmpdnxhlXqzLDlHrrGSbUSK5Ytt7qk1WOoz2UWzbp5ZT189bjnxiVwXVNrDJ22rFrlmqdVZEeNuCWJUTplagpJd3RPLEpi6qTWCNd/WKRb5Dajm1ZWHedZwh9lRRbR3dvK9O7JmjWgdWeN+iWJMbodapvzTE+5x8saWHauP4wFj6xBLfEbWcaiwxlpMMsaOGaqt4dcmY6sWOL1RrRwdjWxIr8iLUOvFjgbE5BWJDL9XGUHLOOPrFgoxjakWq0MZ4TjPFvDqqfQPmGVejmPeVam3wBxnXshiX71Dr2I9WxucUiml9VBsBZpnAgBiWcUKtSCX8p0wgkClmNVBtGWhhQm/ErCWqtQJTTGhFjCpwqHUE4BcTey4mDVBtCGhmEoNiUOYptcIVwGcmEcgSc15TbRHAEZNpEnNWqPYOcFFdFWOeUe0QwDiTKxJTBqk2COCAyQ2JIVkBaoXKgXq6cJYlZjRRbQHACN14K2asUa0FwB7dWBcjiqh2AKCW7rwQE4apNgBgiO6MiAFZQWqFygDs0J3gA0m9FqrNA6h26FKLpN4G1ZoBDNCtDUm5l1TbA4AtulYsqTZKtb7f7d1pT5RnFMbxAwhFS6VVpBw2hQpFRBFKCQXqIEhRlhJKKUXKIkWUUoqhRdlmrq9enmW6JJrMdd/neSYm8/sC82IyySz/64yqtudQsBkxVnUM1mmrqo4zfVOV2OoH7Se98CsI/WLrBWj3VPVWFoQXYkpB276mqhlQVCzNgtZXraqboMwWuRp8Wyn12noOykmV2BkAbVrkEx0F6Sux8xK0epEKXQNpR8w0gbYlF26cgdVYzHi3N0yGjsD6XoxUn4IVf+SbAOvkI7ExCNqU8w9hX4uNXdBuOHdwr4oW7256vISbixXv3pO8LbDmxcDlM7COLnl8ZXlaLf6GQJuUf5S/BmtQ/O2Bdl3+NQzWblHi3e36wNhB6BC0FvG1CNqoBl7B1UJR4l298EUOrs4ui59h0OY18BjuhsRL2b5DvKuBbbjbK0K8G2jLwsNN8bEE2rAGxuDjh9TjXQ1swsfZlXTj3TkNtJ7DyzfpxrsdGhiFn9/F2W3QnmtoDZ7axNUyaEMaaD6Fp8VU410NDMHX+cdpxruhFXgbSTPeDTQdw9t+mbjoBG1DQwMw0C4uVkAb1NASDCyJg9osWIeNGmg8goHzmnTi3WkNPYCJ0bTi3dAC/LivtLtAW9fIIWzcFtaqS7wb6oGR5XTi3dAcbPDT0HHQnmjkD1h5mEa8G7oDG/w0tBu0XzTyFHY6hLHmEu9GfoOdn4VwLQfWgUY6YCh7Nel4N/IdLI0R8e6RS7wb2YEJfhraA9ozjbTnYOrLJOPdPo2Mw9YzKVCdS7wb24KtXK0UZgq0SY3czMLYIynIpTcu8W7kIawdlksh7oO2orENmOtKKt7t1UjLGSzwK+160PY1NgwT/Er7KWgTGluFBX4aWukU70aaT+CHWGn7x7uxQSTiTjLxbmwZiVhL4OTnnsYa38ICv9KeAW1cY/1IyOMk4t3YIizwK+1+0JY07y8k5a71yc8ejfUiMevG8e6u5s0jOdfl/eZAG9O810jOpGm8e9KisbuwwE9DB0D7UfNmkaQey3i3oSKv5tPCZcDalPdodox3eTVZsOrk3eZBuy9uVsCaso53ed0OD2Uc7/Iq3hg9qbug1aW4qnou79AK2obxuW1+GroAWk+qp1yf2MS7FeJuxGE5YxbvphiTPGDjXfsDOauIuU9Db4G2lvoFi8/9493u1NfR0/I/V87B+rNC/Mz4vhRHQJsQT82g9fnGu58VIdzflv9oB221KBddG/zi3S7xdjUH1ozXe/LDcttLVPxK+1vQHtleOeGnoWUHJr+U8SqPwdrxiHdXxMQcaI3u8W6nmGgFbY5dOtpfQ993nYZmQMsU8ervALljs7/wX5sD66VjvLssZtZBaxKRzgytQcy0ZGhtpX8dLCkpKSkp+XD9DWhKLRyd2vbXAAAAAElFTkSuQmCC" preserveAspectRatio="xMidYMid meet"/>
+    <text x="35" y="51.5" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="700">APKMirror</text>
+    <!-- Aptoide -->
+    <g transform="translate(142, 40) scale(0.32)">
+      <rect x="8" y="7.99988" width="31.9997" height="31.9997" fill="white"/>
+<path d="M46.3575 9.7878C45.2848 5.36865 42.5309 2.60326 38.0484 1.56929C33.4399 0.538201 28.7928 0.000366211 24.1041 0.000366211C19.4154 0.000366211 14.8069 0.538201 10.3259 1.61099C5.92364 2.64352 2.92053 5.0796 1.80923 9.5419C0.619154 14.2487 0.000488281 19.1208 0.000488281 23.993C0.000488281 28.8651 0.536092 33.5762 1.64597 38.201C2.71431 42.6216 5.4711 45.3884 9.95356 46.421C19.086 48.5248 28.5465 48.5248 37.6761 46.421C42.0798 45.3884 45.0815 42.9495 46.1899 38.4483C47.3828 33.7416 48.0001 28.8666 48.0001 23.9915C48.0001 19.1165 47.4673 14.4112 46.356 9.78637L46.3575 9.7878ZM12.1346 28.3747C12.0115 28.2496 11.8883 28.126 11.7652 28.0023C11.231 27.381 10.9002 26.5556 10.8185 25.6899L10.6138 13.7942C10.5722 12.8868 11.1895 12.5532 11.9284 13.091L23.2005 21.2678L12.6702 28.8249L12.1361 28.3733L12.1346 28.3747ZM37.4298 25.7718C37.3496 26.8029 36.8956 27.7549 36.1151 28.4553L25.4202 36.9643C24.6411 37.5438 23.6115 37.5438 22.8281 36.9643L15.0561 30.6871L13.5739 29.5309L24.1428 21.9322L29.327 18.2163L36.6077 13.0091C37.2264 12.7632 37.6346 13.0939 37.6346 13.8776L37.4298 25.7718Z" fill="#FE6446"/>
+    </g>
+    <text x="163" y="51.5" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="700">Aptoide</text>
+  </g>
 
-  <rect x="314" y="66" width="232" height="62" rx="10" fill="#064E3B" stroke="#10B981" stroke-width="1.5"/>
-  <text x="332" y="92" fill="#ECFDF5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="700">goopdl</text>
-  <text x="332" y="112" fill="#A7F3D0" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">search · info · latest · --splits</text>
+  <!-- Lane 4: Apple App Store (y=326, h=62) -->
+  <g transform="translate(36, 326)">
+    <rect width="272" height="62" rx="8" fill="#111827" stroke="#1E293B" stroke-width="1.2"/>
+    <rect width="3" height="62" rx="1.5" fill="#E2E8F0"/>
+    <g transform="translate(14, 19) scale(0.03)">
+      <path fill="url(#ro_appstore_grad)" d="M638.4,0H161.6C72.3,0,0,72.3,0,161.6v476.9C0,727.7,72.3,800,161.6,800h476.9
+	c89.2,0,161.6-72.3,161.6-161.6V161.6C800,72.3,727.7,0,638.4,0z"/>
+<path fill="#FFFFFF" d="M396.6,183.8l16.2-28c10-17.5,32.3-23.4,49.8-13.4s23.4,32.3,13.4,49.8L319.9,462.4h112.9
+	c36.6,0,57.1,43,41.2,72.8H143c-20.2,0-36.4-16.2-36.4-36.4c0-20.2,16.2-36.4,36.4-36.4h92.8l118.8-205.9l-37.1-64.4
+	c-10-17.5-4.1-39.6,13.4-49.8c17.5-10,39.6-4.1,49.8,13.4L396.6,183.8L396.6,183.8z M256.2,572.7l-35,60.7
+	c-10,17.5-32.3,23.4-49.8,13.4S148,614.5,158,597l26-45C213.4,542.9,237.3,549.9,256.2,572.7L256.2,572.7z M557.6,462.6h94.7
+	c20.2,0,36.4,16.2,36.4,36.4c0,20.2-16.2,36.4-36.4,36.4h-52.6l35.5,61.6c10,17.5,4.1,39.6-13.4,49.8c-17.5,10-39.6,4.1-49.8-13.4
+	c-59.8-103.7-104.7-181.3-134.5-233c-30.5-52.6-8.7-105.4,12.8-123.3C474.2,318.1,509.9,380,557.6,462.6L557.6,462.6z"/>
+    </g>
+    <text x="46" y="27" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700">Apple App Store</text>
+    <text x="46" y="45" fill="#94A3B8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">Apple ID / Keychain + 2FA</text>
+  </g>
 
-  <rect x="314" y="146" width="232" height="142" rx="10" fill="#0C4A6E" stroke="#38BDF8" stroke-width="1.5"/>
-  <text x="332" y="176" fill="#F0F9FF" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="700">apkeep</text>
-  <text x="332" y="198" fill="#BAE6FD" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">Always passes explicit -d &lt;source&gt;</text>
-  <rect x="332" y="214" width="196" height="24" rx="6" fill="#0F172A"/>
-  <text x="342" y="230" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">-d f-droid (verified index)</text>
-  <rect x="332" y="246" width="196" height="24" rx="6" fill="#0F172A"/>
-  <text x="342" y="262" fill="#FBBF24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">-d apk-pure (explicit consent)</text>
+  <!-- ==================== CONNECTORS: COL 1 -> COL 2 ==================== -->
+  <path d="M308 125 H343" stroke="#10B981" stroke-width="1.6" marker-end="url(#arrowEmerald)"/>
+  <path d="M308 200 H343" stroke="#38BDF8" stroke-width="1.6" marker-end="url(#arrowSky)"/>
+  <path d="M308 280 H343" stroke="#94A3B8" stroke-width="1.6" marker-end="url(#arrowSlate)"/>
+  <path d="M308 357 H343" stroke="#E2E8F0" stroke-width="1.6" marker-end="url(#arrowWhite)"/>
 
-  <!-- Connector arrows center -> right -->
-  <path d="M546 97 H606" stroke="#10B981" stroke-width="2"/>
-  <path d="M546 217 H606" stroke="#38BDF8" stroke-width="2"/>
+  <!-- ==================== COLUMN 2: ENGINES ==================== -->
+  <!-- 1. goopdl (y=96, h=58) -->
+  <g transform="translate(346, 96)">
+    <rect width="248" height="58" rx="8" fill="#0D2622" stroke="#10B981" stroke-opacity="0.7" stroke-width="1.2"/>
+    <text x="16" y="25" fill="#ECFDF5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="700">goopdl</text>
+    <text x="82" y="25" fill="#6EE7B7" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">Play binary</text>
+    <text x="16" y="44" fill="#A7F3D0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">search · info · latest · --splits</text>
+  </g>
 
-  <!-- Right column: Verification & Packaging -->
-  <text x="614" y="48" fill="#94A3B8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" letter-spacing="1.4">3. VERIFY &amp; PACKAGE</text>
+  <!-- 2. apkeep (y=166, h=68) -->
+  <g transform="translate(346, 166)">
+    <rect width="248" height="68" rx="8" fill="#0B2239" stroke="#38BDF8" stroke-opacity="0.7" stroke-width="1.2"/>
+    <text x="16" y="26" fill="#F0F9FF" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="700">apkeep</text>
+    <text x="82" y="26" fill="#7DD3FC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">Always explicit -d</text>
+    <text x="15" y="48" fill="#BAE6FD" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="8.5">-d f-droid | huawei-app-gallery | apk-pure</text>
+  </g>
 
-  <rect x="614" y="66" width="230" height="92" rx="10" fill="#1E293B" stroke="#475569" stroke-width="1.5"/>
-  <text x="632" y="92" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700">Integrity &amp; Manifest</text>
-  <text x="632" y="113" fill="#CBD5E1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">• Local SHA-256 + Google digest</text>
-  <text x="632" y="131" fill="#CBD5E1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">• Optional aapt2 / apksigner</text>
-  <text x="632" y="149" fill="#10B981" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">• grapk-manifest.json (no secrets)</text>
+  <!-- 3. GrapkAdapter (y=246, h=68) -->
+  <g transform="translate(346, 246)">
+    <rect width="248" height="68" rx="8" fill="#161F30" stroke="#475569" stroke-width="1.2"/>
+    <text x="16" y="26" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5" font-weight="700">GrapkAdapter</text>
+    <text x="126" y="26" fill="#94A3B8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">Python native</text>
+    <text x="16" y="48" fill="#CBD5E1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">OEM stubs · HTML · API v7 MD5</text>
+  </g>
 
-  <rect x="614" y="174" width="230" height="114" rx="10" fill="#1E293B" stroke="#475569" stroke-width="1.5"/>
-  <text x="632" y="200" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700">Selectable Split Output</text>
-  <text x="632" y="222" fill="#10B981" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">splits  → original APKs (default)</text>
-  <text x="632" y="242" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">bundle  → single .apks ZIP</text>
-  <text x="632" y="262" fill="#FBBF24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">merge   → single .apk (opt-in)</text>
-  <text x="632" y="279" fill="#64748B" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">~/Downloads/Grapk/&lt;src&gt;/&lt;pkg&gt;/</text>
+  <!-- 4. ipatool (y=326, h=62) -->
+  <g transform="translate(346, 326)">
+    <rect width="248" height="62" rx="8" fill="#131C2E" stroke="#94A3B8" stroke-opacity="0.6" stroke-width="1.2"/>
+    <text x="16" y="26" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="700">ipatool</text>
+    <text x="86" y="26" fill="#CBD5E1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">App Store CLI</text>
+    <text x="16" y="46" fill="#94A3B8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">auth · search · download (.ipa)</text>
+  </g>
+
+  <!-- ==================== CONNECTORS: COL 2 -> COL 3 ==================== -->
+  <!-- Android bus merging Lanes 1-3 cleanly at x=613 -->
+  <path d="M594 125 H613 M594 200 H613 M594 280 H613" stroke="#475569" stroke-width="1.6" fill="none"/>
+  <line x1="613" y1="125" x2="613" y2="280" stroke="#475569" stroke-width="1.6"/>
+  <path d="M613 147 H629" stroke="#10B981" stroke-width="1.6" marker-end="url(#arrowEmerald)"/>
+  <path d="M613 262 H629" stroke="#38BDF8" stroke-width="1.6" marker-end="url(#arrowSky)"/>
+  <!-- iOS straight into IPA Verify & Install -->
+  <path d="M594 357 H629" stroke="#E2E8F0" stroke-width="1.6" marker-end="url(#arrowWhite)"/>
+
+  <!-- ==================== COLUMN 3: VERIFY, PACKAGE & INSTALL ==================== -->
+  <!-- Android Integrity & Manifest (y=96, h=102) -->
+  <g transform="translate(632, 96)">
+    <rect width="292" height="102" rx="8" fill="#111827" stroke="#1E293B" stroke-width="1.2"/>
+    <text x="16" y="24" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700">Android Integrity &amp; Manifest</text>
+    <text x="16" y="46" fill="#CBD5E1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">• Local SHA-256 + Play digest / MD5</text>
+    <text x="16" y="65" fill="#CBD5E1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">• Optional aapt2 / apksigner check</text>
+    <text x="16" y="84" fill="#10B981" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">• grapk-manifest.json (no secrets)</text>
+  </g>
+
+  <!-- Android Output Packaging (y=210, h=104) -->
+  <g transform="translate(632, 210)">
+    <rect width="292" height="104" rx="8" fill="#111827" stroke="#1E293B" stroke-width="1.2"/>
+    <text x="16" y="24" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700">Android Packaging &amp; ADB</text>
+    <text x="16" y="47" fill="#10B981" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">splits  → Original APKs + adb cmd</text>
+    <text x="16" y="67" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">bundle  → Single .apks (sig intact)</text>
+    <text x="16" y="87" fill="#FBBF24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">merge   → Single .apk (opt-in sign)</text>
+  </g>
+
+  <!-- Apple IPA Verify & Install (y=326, h=62) -->
+  <g transform="translate(632, 326)">
+    <rect width="292" height="62" rx="8" fill="#131C2E" stroke="#10B981" stroke-opacity="0.6" stroke-width="1.2"/>
+    <text x="16" y="21" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700">IPA Verify &amp; iPhone Install</text>
+    <text x="16" y="38" fill="#CBD5E1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">SHA-256 · Info.plist · FairPlay SC_Info</text>
+    <text x="16" y="53" fill="#10B981" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">pymobiledevice3 → USB pair &amp; install</text>
+  </g>
+
+  <!-- Bottom Footer Strip -->
+  <rect x="36" y="400" width="888" height="26" rx="5" fill="#0D1422" stroke="#1E293B" stroke-width="1"/>
+  <text x="48" y="417" fill="#94A3B8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">Output: ~/Downloads/Grapk/&lt;source&gt;/&lt;package_id&gt;/&lt;version&gt;/</text>
+  <text x="912" y="417" text-anchor="end" fill="#64748B" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5">Unsupported stores rejected explicitly</text>
 </svg>
