@@ -181,8 +181,9 @@ class DownloadManager:
                 hint=f"Run `grapk.py search {target!r}` first to confirm the exact package ID.",
             )
 
+        parsed_src = urlparse(resolved.source_url or target)
         folder_pkg = resolved.package_id or safe_subdir_name(
-            urlparse(resolved.source_url or target).path.strip("/").replace("/", "_")
+            parsed_src.path.strip("/").replace("/", "_") or parsed_src.netloc
         )
 
         # Enforce mandatory security gates up front before allocating directories or hitting engines.
@@ -298,6 +299,8 @@ class DownloadManager:
             app_name = engine_meta.get("application_name") or app_name
             version_name = engine_meta.get("version_name") or version_name
             version_code = engine_meta.get("version_code") or version_code
+            if engine_meta.get("warnings"):
+                warnings.extend(engine_meta["warnings"])
         else:
             apkeep_arch = eff_arch if (arch is not None or routing.source_id != SOURCE_GOOGLE_PLAY) else None
             engine_meta = self._run_with_transient_retry(

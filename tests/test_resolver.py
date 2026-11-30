@@ -10,6 +10,7 @@ from grapk_lib.models import (
     SOURCE_APK_COMBO,
     SOURCE_APK_MIRROR,
     SOURCE_APK_PURE,
+    SOURCE_APTOIDE,
     SOURCE_F_DROID,
     SOURCE_GOOGLE_PLAY,
     SOURCE_SAMSUNG,
@@ -54,6 +55,21 @@ class TestResolver(unittest.TestCase):
         self.assertEqual(res_am.detected_source, SOURCE_APK_MIRROR)
         self.assertEqual(res_am.source_url, "https://www.apkmirror.com/apk/whatsapp-inc/whatsapp/")
         self.assertFalse(res_am.is_query)
+
+    def test_aptoide_urls(self) -> None:
+        res_app = resolve_input("https://whatsapp.en.aptoide.com/app")
+        self.assertIsNone(res_app.package_id)
+        self.assertEqual(res_app.detected_source, SOURCE_APTOIDE)
+        self.assertFalse(res_app.is_query)
+
+        res_appid = resolve_input("https://whatsapp.en.aptoide.com/?store_name=apkmolds&app_id=77599437")
+        self.assertIsNone(res_appid.package_id)
+        self.assertEqual(res_appid.detected_source, SOURCE_APTOIDE)
+        self.assertFalse(res_appid.is_query)
+
+        res_home = resolve_input("https://en.aptoide.com/")
+        self.assertEqual(res_home.detected_source, SOURCE_APTOIDE)
+        self.assertTrue(res_home.is_query)
 
     def test_unsupported_store_url(self) -> None:
         res = resolve_input("https://en.uptodown.com/android/download/example")

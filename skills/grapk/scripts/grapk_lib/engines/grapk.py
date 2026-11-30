@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import html as html_lib
 import http.cookiejar
+import json
 import os
 import re
 import shutil
@@ -30,6 +32,7 @@ from ..models import (
     GrapkValidationError,
     SOURCE_APK_COMBO,
     SOURCE_APK_MIRROR,
+    SOURCE_APTOIDE,
     SOURCE_SAMSUNG,
 )
 from ..process import (
@@ -344,6 +347,12 @@ class GrapkSourceProvider(ABC):
         if not host:
             return False
         return any(host == h or host.endswith(f".{h}") for h in self.url_hosts)
+
+    def is_app_url(self, parsed_url: ParseResult) -> bool:
+        """Return True if a matched URL targets an app/page rather than a bare homepage."""
+        if self.extract_package_from_url(parsed_url):
+            return True
+        return bool([seg for seg in parsed_url.path.split("/") if seg])
 
     def search(
         self,
@@ -1195,6 +1204,497 @@ class APKMirrorProvider(GrapkSourceProvider):
         }
 
 
+class AptoideProvider(GrapkSourceProvider):
+    """Provider for Aptoide (`https://en.aptoide.com`) via Aptoide JSON APIs."""
+
+    source_id = SOURCE_APTOIDE
+    display_name = "Aptoide"
+    aliases = (SOURCE_APTOIDE, "aptoide-store", "aptoide_store")
+    url_hosts = ("aptoide.com",)
+    supports_search = True
+    _WS75_BASE = "https://ws75.aptoide.com/api/7"
+    _WEB_CACHE_SEARCH_URL = "https://web-api-cache.aptoide.com/search"
+    _WEBSERVICES3_URL = "https://webservices.aptoide.com/webservices/3/getApkInfo"
+    _NON_APP_SUBDOMAINS = frozenset({"www", "en", "m", "webservices", "ws2", "ws75", "pool"})
+
+    def __init__(self, *, web_client: Optional[WebClient] = None) -> None:
+        self._web = web_client or WebClient()
+
+    def _extract_subdomain_uname(self, parsed_url: ParseResult) -> Optional[str]:
+        host = (parsed_url.netloc or "").lower().split(":")[0]
+        if not host.endswith(".aptoide.com"):
+            return None
+        labels = host.split(".")
+        if len(labels) < 3:
+            return None
+        first = labels[0]
+        if not first or first in self._NON_APP_SUBDOMAINS:
+            return None
+        return first
+
+    def extract_package_from_url(self, parsed_url: ParseResult) -> Optional[str]:
+        qs = parse_qs(parsed_url.query)
+        for key in ("package_name", "package", "appId", "id"):
+            vals = qs.get(key) or []
+            if vals and PACKAGE_ID_RE.match(vals[0].strip()):
+                return vals[0].strip()
+        return super().extract_package_from_url(parsed_url)
+
+    def is_app_url(self, parsed_url: ParseResult) -> bool:
+        if super().is_app_url(parsed_url):
+            return True
+        qs = parse_qs(parsed_url.query)
+        app_ids = qs.get("app_id") or []
+        if app_ids and app_ids[0].strip().isdigit():
+            return True
+        return self._extract_subdomain_uname(parsed_url) is not None
+
+    def _request_json(self, url: str) -> Dict[str, Any]:
+        resp = self._web.request(
+            url,
+            headers={"Accept": "application/json, text/plain, */*"},
+            source_name=self.display_name,
+        )
+        try:
+            payload = json.loads(resp.text)
+        except json.JSONDecodeError as exc:
+            raise GrapkTransientError(
+                f"{self.display_name} returned invalid JSON from {url}."
+            ) from exc
+        if not isinstance(payload, dict):
+            raise GrapkTransientError(
+                f"{self.display_name} returned unexpected payload format from {url}."
+            )
+        return payload
+
+    def _get_meta(self, *, package_id: Optional[str] = None, app_id: Optional[int] = None) -> Dict[str, Any]:
+        if app_id is not None:
+            params = urlencode({"app_id": str(app_id)})
+        elif package_id is not None:
+            params = urlencode({"package_name": validate_package_id(package_id)})
+        else:
+            raise GrapkValidationError("Aptoide metadata lookup requires a package ID or app_id.")
+
+        payload = self._request_json(f"{self._WS75_BASE}/app/getMeta?{params}")
+        status = str(payload.get("info", {}).get("status") or "").upper()
+        data = payload.get("data")
+        if status == "FAIL" or not isinstance(data, dict):
+            errors = payload.get("errors") or []
+            desc = errors[0].get("description") if errors and isinstance(errors[0], dict) else "Application not found"
+            raise GrapkNotFoundError(f"Aptoide lookup failed: {desc}.")
+        return data
+
+    def _get_apk_info_v3(self, app_id: int) -> Dict[str, Any]:
+        payload = self._request_json(f"{self._WEBSERVICES3_URL}/id:{int(app_id)}/json")
+        apk = payload.get("apk")
+        if str(payload.get("status") or "").upper() != "OK" or not isinstance(apk, dict):
+            return {}
+        return apk
+
+    def _resolve_target(self, target: str) -> Dict[str, Any]:
+        clean = (target or "").strip()
+        if not clean:
+            raise GrapkValidationError("Target package ID or Aptoide URL cannot be empty.")
+
+        if clean.startswith(("http://", "https://")):
+            parsed = urlparse(clean)
+            pkg = self.extract_package_from_url(parsed)
+            if pkg:
+                return self._get_meta(package_id=pkg)
+
+            qs = parse_qs(parsed.query)
+            app_ids = qs.get("app_id") or []
+            if app_ids and app_ids[0].strip().isdigit():
+                return self._get_meta(app_id=int(app_ids[0].strip()))
+
+            uname = self._extract_subdomain_uname(parsed)
+            if uname:
+                search_res = self._search_raw(uname, limit=10)
+                match = next(
+                    (
+                        item
+                        for item in search_res
+                        if str(item.get("uname") or "").strip().lower() == uname.lower()
+                    ),
+                    None,
+                )
+                chosen = match or (search_res[0] if len(search_res) == 1 else None)
+                if chosen and chosen.get("id"):
+                    return self._get_meta(app_id=int(chosen["id"]))
+                if chosen and chosen.get("package"):
+                    return self._get_meta(package_id=str(chosen["package"]))
+
+            raise GrapkValidationError(
+                f"Could not extract an Aptoide package ID or app_id from URL: {clean}",
+                hint="Provide an Android package ID (e.g. org.fdroid.fdroid) or an Aptoide app URL with ?app_id=...",
+            )
+
+        return self._get_meta(package_id=validate_package_id(clean))
+
+    def _search_raw(self, query: str, *, limit: int = 10) -> List[Dict[str, Any]]:
+        capped = max(1, min(int(limit), 50))
+        url = f"{self._WS75_BASE}/apps/search?{urlencode({'query': query, 'limit': capped})}"
+        payload = self._request_json(url)
+        items = payload.get("datalist", {}).get("list") or []
+        if not items:
+            fallback_url = f"{self._WEB_CACHE_SEARCH_URL}?{urlencode({'query': query, 'limit': capped})}"
+            try:
+                fb_payload = self._request_json(fallback_url)
+                items = fb_payload.get("datalist", {}).get("list") or []
+            except GrapkExecutionError:
+                items = []
+        return [item for item in items if isinstance(item, dict)][:capped]
+
+    def search(self, query: str, *, limit: int = 10, **kwargs: Any) -> Dict[str, Any]:
+        clean_query = (query or "").strip()
+        if not clean_query:
+            raise GrapkValidationError("Search query cannot be empty.")
+
+        items = self._search_raw(clean_query, limit=limit)
+        results: List[Dict[str, Any]] = []
+        for idx, item in enumerate(items, start=1):
+            pkg = item.get("package")
+            if not pkg:
+                continue
+            file_info = item.get("file") if isinstance(item.get("file"), dict) else {}
+            store_info = item.get("store") if isinstance(item.get("store"), dict) else {}
+            dev_info = item.get("developer") if isinstance(item.get("developer"), dict) else {}
+            malware_info = file_info.get("malware") if isinstance(file_info.get("malware"), dict) else {}
+            uname = item.get("uname")
+            app_id = item.get("id")
+            store_name = store_info.get("name")
+            if uname and app_id and store_name:
+                store_url = f"https://{uname}.en.aptoide.com/?store_name={quote(str(store_name))}&app_id={app_id}"
+            elif uname:
+                store_url = f"https://{uname}.en.aptoide.com/app"
+            else:
+                store_url = f"https://en.aptoide.com/search?query={quote(str(pkg))}"
+            results.append(
+                {
+                    "rank": idx,
+                    "title": item.get("name") or pkg,
+                    "package_id": pkg,
+                    "developer": dev_info.get("name") or store_name,
+                    "version_name": file_info.get("vername"),
+                    "version_code": str(file_info["vercode"]) if file_info.get("vercode") is not None else None,
+                    "filesize": file_info.get("filesize") or item.get("size"),
+                    "store": store_name,
+                    "malware_rank": malware_info.get("rank"),
+                    "app_id": app_id,
+                    "store_url": store_url,
+                }
+            )
+
+        return {
+            "supported": True,
+            "source": self.source_id,
+            "results": results,
+            "discovery_method": "Aptoide webservices API v7 (ws75.aptoide.com)",
+        }
+
+    def _fetch_versions_raw(self, package_id: str, *, limit: int = 30) -> List[Dict[str, Any]]:
+        capped = max(1, min(int(limit), 100))
+        url = f"{self._WS75_BASE}/app/getVersions?{urlencode({'package_name': package_id, 'limit': capped})}"
+        try:
+            payload = self._request_json(url)
+        except GrapkNotFoundError:
+            return []
+        raw_list = payload.get("list") or []
+        return [item for item in raw_list if isinstance(item, dict)]
+
+    @staticmethod
+    def _normalize_abi_list(cpus: Any) -> List[str]:
+        if not isinstance(cpus, list):
+            return []
+        normalized: List[str] = []
+        for entry in cpus:
+            val = str(entry or "").strip().lower().replace("x86-64", "x86_64")
+            if val:
+                normalized.append(val)
+        return normalized
+
+    @staticmethod
+    def _version_entry(item: Dict[str, Any]) -> Dict[str, Any]:
+        file_info = item.get("file") if isinstance(item.get("file"), dict) else {}
+        store_info = item.get("store") if isinstance(item.get("store"), dict) else {}
+        malware_info = file_info.get("malware") if isinstance(file_info.get("malware"), dict) else {}
+        hardware_info = file_info.get("hardware") if isinstance(file_info.get("hardware"), dict) else {}
+        return {
+            "app_id": item.get("id"),
+            "version_name": str(file_info.get("vername") or ""),
+            "version_code": str(file_info["vercode"]) if file_info.get("vercode") is not None else None,
+            "filesize": file_info.get("filesize") or item.get("size"),
+            "md5sum": file_info.get("md5sum"),
+            "store": store_info.get("name"),
+            "malware_rank": malware_info.get("rank"),
+            "cpus": AptoideProvider._normalize_abi_list(hardware_info.get("cpus")),
+        }
+
+    def info(self, package_id: str, **kwargs: Any) -> Dict[str, Any]:
+        meta = self._resolve_target(package_id)
+        pkg = str(meta.get("package") or "")
+        file_info = meta.get("file") if isinstance(meta.get("file"), dict) else {}
+        dev_info = meta.get("developer") if isinstance(meta.get("developer"), dict) else {}
+        store_info = meta.get("store") if isinstance(meta.get("store"), dict) else {}
+        stats_info = meta.get("stats") if isinstance(meta.get("stats"), dict) else {}
+        prating = stats_info.get("prating") if isinstance(stats_info.get("prating"), dict) else {}
+        rating = stats_info.get("rating") if isinstance(stats_info.get("rating"), dict) else {}
+        malware_info = file_info.get("malware") if isinstance(file_info.get("malware"), dict) else {}
+        sig_info = file_info.get("signature") if isinstance(file_info.get("signature"), dict) else {}
+        urls_info = meta.get("urls") if isinstance(meta.get("urls"), dict) else {}
+
+        versions_raw = self._fetch_versions_raw(pkg) if pkg else []
+        versions = [self._version_entry(v) for v in versions_raw]
+        if not versions:
+            versions = [self._version_entry(meta)]
+
+        rating_avg = prating.get("avg") if prating.get("avg") not in (None, 0) else rating.get("avg")
+        downloads = stats_info.get("pdownloads") if stats_info.get("pdownloads") is not None else stats_info.get("downloads")
+        malware_rank = str(malware_info.get("rank") or "UNKNOWN")
+
+        return {
+            "package_id": pkg or None,
+            "name": meta.get("name") or pkg,
+            "app_id": meta.get("id"),
+            "developer": dev_info.get("name") or store_info.get("name"),
+            "store_name": store_info.get("name"),
+            "version_name": file_info.get("vername"),
+            "version_code": str(file_info["vercode"]) if file_info.get("vercode") is not None else None,
+            "content_size_bytes": file_info.get("filesize") or meta.get("size"),
+            "md5sum": file_info.get("md5sum"),
+            "signature_sha1": sig_info.get("sha1"),
+            "malware_rank": malware_rank,
+            "rating": rating_avg,
+            "downloads": downloads,
+            "store_url": urls_info.get("w") or (f"https://{meta['uname']}.en.aptoide.com/app" if meta.get("uname") else None),
+            "versions": versions,
+            "metadata_note": (
+                f"Aptoide store={store_info.get('name') or 'unknown'}, "
+                f"malware.rank={malware_rank}, md5sum={file_info.get('md5sum') or 'unavailable'}."
+            ),
+        }
+
+    def list_versions(self, package_id: str, **kwargs: Any) -> List[Dict[str, Any]]:
+        meta = self._resolve_target(package_id)
+        pkg = str(meta.get("package") or "")
+        versions_raw = self._fetch_versions_raw(pkg) if pkg else []
+        if not versions_raw:
+            return [self._version_entry(meta)]
+        return [self._version_entry(v) for v in versions_raw]
+
+    @staticmethod
+    def _compute_md5(path: Path) -> str:
+        digest = hashlib.md5()
+        with open(path, "rb") as handle:
+            while True:
+                chunk = handle.read(1024 * 64)
+                if not chunk:
+                    break
+                digest.update(chunk)
+        return digest.hexdigest()
+
+    def _select_meta_for_download(
+        self,
+        meta: Dict[str, Any],
+        *,
+        requested_version: Optional[str],
+        arch: Optional[str],
+    ) -> Tuple[Dict[str, Any], List[str]]:
+        warnings: List[str] = []
+        pkg = str(meta.get("package") or "")
+
+        if requested_version:
+            req_clean = str(requested_version).strip()
+            current_file = meta.get("file") if isinstance(meta.get("file"), dict) else {}
+            if req_clean in (str(current_file.get("vername") or ""), str(current_file.get("vercode") or "")):
+                selected_meta = meta
+            else:
+                versions = self._fetch_versions_raw(pkg, limit=50) if pkg else []
+                match = next(
+                    (
+                        item
+                        for item in versions
+                        if req_clean in (
+                            str((item.get("file") or {}).get("vername") or ""),
+                            str((item.get("file") or {}).get("vercode") or ""),
+                        )
+                    ),
+                    None,
+                )
+                if not match or not match.get("id"):
+                    raise GrapkNotFoundError(
+                        f"Requested version {requested_version!r} was not found on Aptoide for {pkg or meta.get('name')}."
+                    )
+                selected_meta = self._get_meta(app_id=int(match["id"]))
+        else:
+            selected_meta = meta
+
+        if arch:
+            eff_arch = validate_arch(arch)
+            if eff_arch == "tv":
+                raise GrapkValidationError(
+                    "Architecture 'tv' is a Google Play/goopdl device profile and is not supported by Aptoide.",
+                    hint="Use arm64, armv7, x86, or x86_64.",
+                )
+            desired_abi = APKEEP_ARCH_MAP.get(eff_arch, eff_arch)
+            sel_file = selected_meta.get("file") if isinstance(selected_meta.get("file"), dict) else {}
+            cpus = self._normalize_abi_list((sel_file.get("hardware") or {}).get("cpus"))
+            if cpus and desired_abi not in cpus:
+                if not requested_version and pkg:
+                    versions = self._fetch_versions_raw(pkg, limit=30)
+                    abi_match = next(
+                        (
+                            item
+                            for item in versions
+                            if item.get("id")
+                            and (
+                                not self._normalize_abi_list(
+                                    ((item.get("file") or {}).get("hardware") or {}).get("cpus")
+                                )
+                                or desired_abi
+                                in self._normalize_abi_list(
+                                    ((item.get("file") or {}).get("hardware") or {}).get("cpus")
+                                )
+                            )
+                        ),
+                        None,
+                    )
+                    if abi_match and int(abi_match["id"]) != int(selected_meta.get("id") or 0):
+                        selected_meta = self._get_meta(app_id=int(abi_match["id"]))
+                        sel_file = selected_meta.get("file") if isinstance(selected_meta.get("file"), dict) else {}
+                        cpus = self._normalize_abi_list((sel_file.get("hardware") or {}).get("cpus"))
+                if cpus and desired_abi not in cpus:
+                    warnings.append(
+                        f"Aptoide build advertises ABI(s) {', '.join(cpus)} (requested {desired_abi}); "
+                        "downloaded the available Aptoide build."
+                    )
+
+        return selected_meta, warnings
+
+    def download(
+        self,
+        package_id: str,
+        *,
+        output_dir: Path,
+        **kwargs: Any,
+    ) -> Dict[str, Any]:
+        arch = kwargs.get("arch")
+        requested_version = kwargs.get("version")
+        base_meta = self._resolve_target(package_id)
+        meta, warnings = self._select_meta_for_download(
+            base_meta,
+            requested_version=requested_version,
+            arch=arch,
+        )
+
+        pkg = str(meta.get("package") or "aptoide.app")
+        app_id = meta.get("id")
+        file_info = meta.get("file") if isinstance(meta.get("file"), dict) else {}
+        store_info = meta.get("store") if isinstance(meta.get("store"), dict) else {}
+        malware_info = file_info.get("malware") if isinstance(file_info.get("malware"), dict) else {}
+        malware_rank = str(malware_info.get("rank") or "UNKNOWN").upper()
+
+        if malware_rank in ("WARNING", "CRITICAL"):
+            warnings.append(
+                f"Aptoide malware scan flagged {pkg} ({store_info.get('name') or 'unknown store'}) as {malware_rank}. "
+                "Verify the APK signing certificate carefully before installing."
+            )
+        elif malware_rank != "TRUSTED":
+            warnings.append(
+                f"Aptoide malware scan rank for {pkg} ({store_info.get('name') or 'unknown store'}) is {malware_rank} "
+                "(not TRUSTED); verify the APK signing certificate before installing."
+            )
+
+        if meta.get("obb"):
+            warnings.append(
+                "Aptoide metadata indicates companion OBB expansion data; Grapk downloaded only the APK file."
+            )
+
+        download_candidates: List[str] = []
+        for key in ("path", "path_alt"):
+            cand = str(file_info.get(key) or "").strip()
+            if cand and cand not in download_candidates:
+                download_candidates.append(cand)
+
+        if not download_candidates and app_id is not None:
+            v3_apk = self._get_apk_info_v3(int(app_id))
+            for key in ("path", "altpath"):
+                cand = str(v3_apk.get(key) or "").strip()
+                if cand and cand not in download_candidates:
+                    download_candidates.append(cand)
+
+        if not download_candidates:
+            raise GrapkNotFoundError(
+                f"Aptoide did not provide a downloadable APK URL for {pkg} (app_id={app_id})."
+            )
+
+        vername = str(file_info.get("vername") or "latest")
+        vercode_raw = file_info.get("vercode")
+        vercode = str(vercode_raw) if vercode_raw is not None else None
+        expected_size = int(file_info.get("filesize") or meta.get("size") or 0)
+        expected_md5 = str(file_info.get("md5sum") or "").strip().lower()
+
+        output_dir.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix=".aptoide_", suffix=".apk.tmp", dir=str(output_dir))
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+
+        last_exc: Optional[Exception] = None
+        dl_headers: Dict[str, str] = {}
+        try:
+            for candidate_url in download_candidates:
+                try:
+                    _, dl_headers = self._web.download_file(
+                        candidate_url,
+                        tmp_path,
+                        timeout=int(kwargs.get("timeout") or 300),
+                        source_name=self.display_name,
+                    )
+                    last_exc = None
+                    break
+                except GrapkExecutionError as exc:
+                    last_exc = exc
+            if last_exc is not None:
+                raise last_exc
+
+            actual_size = tmp_path.stat().st_size if tmp_path.is_file() else 0
+            if actual_size <= 0:
+                raise GrapkIntegrityError(f"Downloaded APK for {pkg} from Aptoide is empty (0 bytes).")
+            if expected_size > 0 and actual_size != expected_size:
+                raise GrapkIntegrityError(
+                    f"Size mismatch for {pkg}: Aptoide expected {expected_size} bytes, got {actual_size} bytes."
+                )
+
+            actual_md5 = self._compute_md5(tmp_path)
+            if expected_md5 and actual_md5 != expected_md5:
+                raise GrapkIntegrityError(
+                    f"MD5 mismatch for {pkg}: Aptoide expected {expected_md5}, got {actual_md5}."
+                )
+
+            cd_name = _extract_content_disposition_filename(dl_headers)
+            ext = Path(cd_name).suffix if cd_name and Path(cd_name).suffix else (Path(urlparse(download_candidates[0]).path).suffix or ".apk")
+            ver_tag = vercode or re.sub(r"[^A-Za-z0-9._\-]+", "_", vername).strip("._-") or "latest"
+            dest_path = output_dir / f"{pkg}-{ver_tag}{ext}"
+            os.replace(tmp_path, dest_path)
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
+
+        return {
+            "application_name": meta.get("name") or pkg,
+            "version_name": vername,
+            "version_code": vercode,
+            "apk_path": str(dest_path),
+            "app_id": app_id,
+            "store_name": store_info.get("name"),
+            "malware_rank": malware_rank,
+            "expected_md5": expected_md5 or None,
+            "actual_md5": actual_md5,
+            "md5_verified": bool(expected_md5 and actual_md5 == expected_md5),
+            "warnings": warnings,
+        }
+
+
 class GrapkAdapter:
     """Extensible custom multi-source engine hosting built-in & user-added store providers."""
 
@@ -1220,6 +1720,7 @@ class GrapkAdapter:
                 ),
                 APKComboProvider(web_client=client),
                 APKMirrorProvider(web_client=client),
+                AptoideProvider(web_client=client),
             ]
         )
         for provider in initial:
@@ -1266,6 +1767,14 @@ class GrapkAdapter:
                 pkg = provider.extract_package_from_url(parsed)
                 return sid, pkg
         return None
+
+    def is_app_url(self, url: str) -> bool:
+        """Return True if a matched custom provider URL targets a specific app."""
+        parsed = urlparse(url)
+        for provider in self._providers.values():
+            if provider.matches_url(parsed):
+                return provider.is_app_url(parsed)
+        return False
 
     def search(self, query: str, *, source: str, limit: int = 10, **kwargs: Any) -> Dict[str, Any]:
         """Delegate keyword search to the target custom source provider."""

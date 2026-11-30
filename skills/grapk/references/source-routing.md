@@ -4,7 +4,7 @@ Grapk never lets an LLM guess or arbitrarily pick a download backend. Routing is
 
 ## Resolution Priority
 
-1. **Explicit `--source` flag** (`google-play`, `f-droid`, `apk-pure`, `samsung-galaxy-store`, `apk-combo`, `apk-mirror`, verified `apkeep` source ID, or registered `GrapkAdapter` source).
+1. **Explicit `--source` flag** (`google-play`, `f-droid`, `apk-pure`, `samsung-galaxy-store`, `apk-combo`, `apk-mirror`, `aptoide`, verified `apkeep` source ID, or registered `GrapkAdapter` source).
 2. **Marketplace URL**:
    - `play.google.com` / `market.android.com` -> `google-play` (`goopdl`)
    - `f-droid.org` -> `f-droid` (`apkeep -d f-droid`)
@@ -13,7 +13,8 @@ Grapk never lets an LLM guess or arbitrarily pick a download backend. Routing is
    - `galaxystore.samsung.com` / `apps.samsung.com` -> `samsung-galaxy-store` (`GrapkAdapter`)
    - `apkcombo.com` / `apkcombo.app` -> `apk-combo` (`GrapkAdapter`)
    - `apkmirror.com` / `www.apkmirror.com` -> `apk-mirror` (`GrapkAdapter`)
-   - Known unsupported URLs (`uptodown.com`, `aptoide.com`) -> explicit `GrapkRoutingError`
+   - `aptoide.com` / `*.aptoide.com` -> `aptoide` (`GrapkAdapter`)
+   - Known unsupported URLs (`uptodown.com`) -> explicit `GrapkRoutingError`
 3. **Explicit request configuration** (when provided programmatically).
 4. **Default**: Package ID alone (`com.spotify.music`) or app name (`Spotify`) -> `google-play` (`goopdl`).
 
@@ -27,6 +28,7 @@ Grapk never lets an LLM guess or arbitrarily pick a download backend. Routing is
 | Samsung Galaxy Store / `samsung` | `samsung-galaxy-store` | `grapk` | Built-in `GrapkAdapter` stub endpoint; validates `contentSize` |
 | APKCombo / `apkcombo` | `apk-combo` | `grapk` | Built-in `GrapkAdapter` (`apkcombo.com`); validates `Content-Length` |
 | APKMirror / `apkmirror` | `apk-mirror` | `grapk` | Built-in `GrapkAdapter`; stops cleanly if Cloudflare challenge (`403`) is returned |
+| Aptoide / `aptoide` | `aptoide` | `grapk` | Built-in `GrapkAdapter` (`ws75.aptoide.com`); validates `filesize` + `md5sum` and warns on non-`TRUSTED` `malware.rank` |
 | Other `apkeep` source | Verified ID | `apkeep` | Must appear in `apkeep --help` `[possible values: ...]` |
 | Other custom `GrapkAdapter` source | Provider ID | `grapk` | Registered in `GrapkAdapter` (`engines/grapk.py`) |
 | Unknown / unsupported | None | None | Rejected honestly without fallback |

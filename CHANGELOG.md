@@ -2,6 +2,19 @@
 
 All notable changes to **Grapk** will be documented in this file.
 
+## [0.4.0] - 2026-11-30
+
+### Added
+- **`AptoideProvider` (`aptoide`)** inside `GrapkAdapter` (`engines/grapk.py`): supports keyword search (`ws75.aptoide.com/api/7/apps/search` with `web-api-cache.aptoide.com` fallback), app metadata & historical version lookup (`app/getMeta`, `app/getVersions`, plus `webservices/3/getApkInfo/id:<id>/json` fallback), and direct `.apk` downloads from `pool.apk.aptoide.com`.
+- **Aptoide URL & Subdomain Resolution** (`resolver.py`, `engines/grapk.py`): supports `aptoide.com` and `<uname>.en.aptoide.com` URLs (including `?app_id=` query links and subdomain-only `/app` pages) via `GrapkAdapter.is_app_url()`.
+- **MD5 + Size Verification & Malware Scan Warnings**: enforces strict byte-length (`filesize`) and MD5 (`md5sum`) verification on Aptoide downloads and surfaces non-blocking warnings via `download_manager.py` when `file.malware.rank` is not `TRUSTED` (`UNKNOWN`, `WARNING`, `CRITICAL`) or when companion OBB metadata is present.
+- Unit tests in `tests/test_grapk_adapter.py`, `tests/test_resolver.py`, and `tests/test_router.py` covering Aptoide search, info/version resolution, MD5 mismatch errors, malware rank warnings, and URL routing.
+
+### Changed
+- Removed `aptoide.com` and `en.aptoide.com` from `_UNSUPPORTED_STORE_DOMAINS` in `resolver.py` and added `aptoide` source aliases in `router.py`.
+- Updated `download_manager.py` to propagate `GrapkAdapter` warnings into `DownloadResult` / `grapk-manifest.json` and safely derive download subfolder names for query-only Aptoide URLs.
+- Updated `README.md`, `SKILL.md`, `source-routing.md`, `supported-sources.md`, and `engine-reference.md` with Aptoide capability and routing documentation.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added

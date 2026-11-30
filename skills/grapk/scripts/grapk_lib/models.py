@@ -13,6 +13,7 @@ SOURCE_HUAWEI = "huawei-app-gallery"
 SOURCE_SAMSUNG = "samsung-galaxy-store"
 SOURCE_APK_COMBO = "apk-combo"
 SOURCE_APK_MIRROR = "apk-mirror"
+SOURCE_APTOIDE = "aptoide"
 
 ENGINE_GOOPDL = "goopdl"
 ENGINE_APKEEP = "apkeep"
@@ -46,6 +47,7 @@ SOURCE_DISPLAY_NAMES: Dict[str, str] = {
     SOURCE_SAMSUNG: "Samsung Galaxy Store",
     SOURCE_APK_COMBO: "APKCombo",
     SOURCE_APK_MIRROR: "APKMirror",
+    SOURCE_APTOIDE: "Aptoide",
 }
 
 APKPURE_SECURITY_WARNING = (

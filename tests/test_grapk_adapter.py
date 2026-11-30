@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +16,7 @@ from grapk_lib.engines.goopdl import GoopdlAdapter
 from grapk_lib.engines.grapk import (
     APKComboProvider,
     APKMirrorProvider,
+    AptoideProvider,
     GrapkAdapter,
     GrapkSourceProvider,
     SamsungGalaxyStoreProvider,
@@ -28,6 +31,7 @@ from grapk_lib.models import (
     ProcessOutput,
     SOURCE_APK_COMBO,
     SOURCE_APK_MIRROR,
+    SOURCE_APTOIDE,
     SOURCE_SAMSUNG,
 )
 from grapk_lib.resolver import resolve_input
@@ -311,6 +315,221 @@ class TestGrapkAdapter(unittest.TestCase):
                 "<title>Just a moment...</title>",
             )
         self.assertIn("Cloudflare", str(ctx.exception))
+
+    def test_aptoide_search_info_versions_and_download_with_md5_and_warning(self) -> None:
+        apk_bytes = b"PK\x03\x04aptoide-fake-apk"
+        apk_md5 = hashlib.md5(apk_bytes).hexdigest()
+        old_bytes = b"PK\x03\x04aptoide-old-apk"
+        old_md5 = hashlib.md5(old_bytes).hexdigest()
+
+        meta_latest = {
+            "info": {"status": "OK"},
+            "data": {
+                "id": 77599437,
+                "name": "Example App",
+                "package": "com.example.aptoide",
+                "uname": "example-app",
+                "size": len(apk_bytes),
+                "developer": {"name": "Example Dev"},
+                "store": {"name": "officialstore"},
+                "urls": {"w": "https://example-app.en.aptoide.com/?store_name=officialstore&app_id=77599437"},
+                "stats": {"downloads": 5000, "prating": {"avg": 4.5}},
+                "file": {
+                    "vername": "2.0.0",
+                    "vercode": 200,
+                    "md5sum": apk_md5,
+                    "filesize": len(apk_bytes),
+                    "path": "https://pool.apk.aptoide.com/officialstore/example-200.apk",
+                    "signature": {"sha1": "AA:BB"},
+                    "malware": {"rank": "UNKNOWN"},
+                    "hardware": {"cpus": ["arm64-v8a"]},
+                },
+            },
+        }
+        versions_payload = {
+            "info": {"status": "OK"},
+            "list": [
+                {
+                    "id": 77599437,
+                    "name": "Example App",
+                    "package": "com.example.aptoide",
+                    "store": {"name": "officialstore"},
+                    "file": {
+                        "vername": "2.0.0",
+                        "vercode": 200,
+                        "filesize": len(apk_bytes),
+                        "md5sum": apk_md5,
+                        "path": "",
+                        "malware": {"rank": "UNKNOWN"},
+                        "hardware": {"cpus": ["arm64-v8a"]},
+                    },
+                },
+                {
+                    "id": 77500001,
+                    "name": "Example App",
+                    "package": "com.example.aptoide",
+                    "store": {"name": "altstore"},
+                    "file": {
+                        "vername": "1.9.0",
+                        "vercode": 190,
+                        "filesize": len(old_bytes),
+                        "md5sum": old_md5,
+                        "path": "",
+                        "malware": {"rank": "WARNING"},
+                        "hardware": {"cpus": ["arm64-v8a"]},
+                    },
+                },
+            ],
+        }
+        meta_old = {
+            "info": {"status": "OK"},
+            "data": {
+                "id": 77500001,
+                "name": "Example App",
+                "package": "com.example.aptoide",
+                "uname": "example-app",
+                "size": len(old_bytes),
+                "store": {"name": "altstore"},
+                "file": {
+                    "vername": "1.9.0",
+                    "vercode": 190,
+                    "md5sum": old_md5,
+                    "filesize": len(old_bytes),
+                    "path": "",
+                    "malware": {"rank": "WARNING"},
+                    "hardware": {"cpus": ["arm64-v8a"]},
+                },
+            },
+        }
+        v3_old = {
+            "status": "OK",
+            "apk": {
+                "id": 77500001,
+                "path": "https://pool.apk.aptoide.com/altstore/example-190.apk",
+            },
+        }
+        search_empty = {"info": {"status": "OK"}, "datalist": {"total": 0, "list": []}}
+        search_hit = {
+            "info": {"status": "OK"},
+            "datalist": {
+                "total": 1,
+                "list": [
+                    {
+                        "id": 77599437,
+                        "name": "Example App",
+                        "package": "com.example.aptoide",
+                        "uname": "example-app",
+                        "size": len(apk_bytes),
+                        "store": {"name": "officialstore"},
+                        "developer": {"name": "Example Dev"},
+                        "file": {
+                            "vername": "2.0.0",
+                            "vercode": 200,
+                            "filesize": len(apk_bytes),
+                            "malware": {"rank": "TRUSTED"},
+                        },
+                    }
+                ],
+            },
+        }
+
+        class FakeAptoideWeb:
+            def request(self, url: str, **kwargs: Any) -> WebResponse:
+                if "ws75.aptoide.com/api/7/apps/search" in url:
+                    if "query=example-app" in url:
+                        return WebResponse(200, url, {}, json.dumps(search_hit))
+                    return WebResponse(200, url, {}, json.dumps(search_empty))
+                if "web-api-cache.aptoide.com/search" in url:
+                    return WebResponse(200, url, {}, json.dumps(search_hit))
+                if "getMeta?package_name=com.example.aptoide" in url:
+                    return WebResponse(200, url, {}, json.dumps(meta_latest))
+                if "getMeta?app_id=77599437" in url:
+                    return WebResponse(200, url, {}, json.dumps(meta_latest))
+                if "getMeta?app_id=77500001" in url:
+                    return WebResponse(200, url, {}, json.dumps(meta_old))
+                if "getVersions?package_name=com.example.aptoide" in url:
+                    return WebResponse(200, url, {}, json.dumps(versions_payload))
+                if "webservices/3/getApkInfo/id:77500001/json" in url:
+                    return WebResponse(200, url, {}, json.dumps(v3_old))
+                raise GrapkNotFoundError(f"Not found: {url}")
+
+            def download_file(self, url: str, dest: Path, **kwargs: Any) -> Any:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                data = old_bytes if "example-190.apk" in url else apk_bytes
+                dest.write_bytes(data)
+                return dest, {"content-length": str(len(data))}
+
+        provider = AptoideProvider(web_client=FakeAptoideWeb())  # type: ignore[arg-type]
+        adapter = GrapkAdapter(providers=[provider])
+
+        # Search exercises ws75 -> web-api-cache fallback
+        s_res = adapter.search("Example App", source=SOURCE_APTOIDE, limit=5)
+        self.assertTrue(s_res["supported"])
+        self.assertEqual(s_res["results"][0]["package_id"], "com.example.aptoide")
+        self.assertEqual(s_res["results"][0]["title"], "Example App")
+
+        # Subdomain URL resolves via search -> getMeta
+        info_res = adapter.info("https://example-app.en.aptoide.com/app", source=SOURCE_APTOIDE)
+        self.assertEqual(info_res["package_id"], "com.example.aptoide")
+        self.assertEqual(len(info_res["versions"]), 2)
+
+        # Latest download + UNKNOWN malware warning
+        with tempfile.TemporaryDirectory() as tmp:
+            dl_latest = adapter.download(
+                "com.example.aptoide",
+                source=SOURCE_APTOIDE,
+                output_dir=Path(tmp),
+                arch="arm64",
+            )
+            self.assertEqual(Path(dl_latest["apk_path"]).name, "com.example.aptoide-200.apk")
+            self.assertTrue(dl_latest["md5_verified"])
+            self.assertTrue(any("UNKNOWN" in w for w in dl_latest["warnings"]))
+
+            # Historical version resolves app_id -> v3 getApkInfo fallback + WARNING malware rank warning
+            dl_old = adapter.download(
+                "https://example-app.en.aptoide.com/?store_name=officialstore&app_id=77599437",
+                source=SOURCE_APTOIDE,
+                output_dir=Path(tmp),
+                version="1.9.0",
+            )
+            self.assertEqual(Path(dl_old["apk_path"]).name, "com.example.aptoide-190.apk")
+            self.assertTrue(dl_old["md5_verified"])
+            self.assertTrue(any("WARNING" in w for w in dl_old["warnings"]))
+
+    def test_aptoide_md5_mismatch_raises_integrity_error(self) -> None:
+        meta_bad = {
+            "info": {"status": "OK"},
+            "data": {
+                "id": 999,
+                "name": "Corrupt App",
+                "package": "com.example.corrupt",
+                "size": 10,
+                "store": {"name": "store"},
+                "file": {
+                    "vername": "1.0",
+                    "vercode": 10,
+                    "md5sum": "00000000000000000000000000000000",
+                    "filesize": 10,
+                    "path": "https://pool.apk.aptoide.com/store/bad.apk",
+                    "malware": {"rank": "TRUSTED"},
+                },
+            },
+        }
+
+        class BadMd5Web:
+            def request(self, url: str, **kwargs: Any) -> WebResponse:
+                return WebResponse(200, url, {}, json.dumps(meta_bad))
+
+            def download_file(self, url: str, dest: Path, **kwargs: Any) -> Any:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(b"0123456789")
+                return dest, {"content-length": "10"}
+
+        adapter = GrapkAdapter(providers=[AptoideProvider(web_client=BadMd5Web())])  # type: ignore[arg-type]
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(GrapkIntegrityError) as ctx:
+                adapter.download("com.example.corrupt", source=SOURCE_APTOIDE, output_dir=Path(tmp))
+            self.assertIn("MD5 mismatch", str(ctx.exception))
 
 
 if __name__ == "__main__":

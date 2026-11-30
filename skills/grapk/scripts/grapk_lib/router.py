@@ -17,6 +17,7 @@ from .models import (
     SOURCE_APK_COMBO,
     SOURCE_APK_MIRROR,
     SOURCE_APK_PURE,
+    SOURCE_APTOIDE,
     SOURCE_DISPLAY_NAMES,
     SOURCE_F_DROID,
     SOURCE_GOOGLE_PLAY,
@@ -57,6 +58,9 @@ SOURCE_ALIASES = {
     "apk-mirror": SOURCE_APK_MIRROR,
     "apkmirror": SOURCE_APK_MIRROR,
     "apk_mirror": SOURCE_APK_MIRROR,
+    "aptoide": SOURCE_APTOIDE,
+    "aptoide-store": SOURCE_APTOIDE,
+    "aptoide_store": SOURCE_APTOIDE,
 }
 
 
@@ -79,9 +83,9 @@ def normalize_source(
         return merged_aliases[key]
     raise GrapkRoutingError(
         f"Unsupported repository source: {raw_source!r}. "
-        "Supported sources are: google-play, f-droid, apk-pure, samsung-galaxy-store, apk-combo, apk-mirror"
+        "Supported sources are: google-play, f-droid, apk-pure, samsung-galaxy-store, apk-combo, apk-mirror, aptoide"
         " (and huawei-app-gallery if enabled in installed apkeep, or registered GrapkAdapter sources).",
-        hint="Specify --source google-play, --source f-droid, --source apk-pure, --source samsung-galaxy-store, --source apk-combo, or --source apk-mirror.",
+        hint="Specify --source google-play, --source f-droid, --source apk-pure, --source samsung-galaxy-store, --source apk-combo, --source apk-mirror, or --source aptoide.",
     )
 
 

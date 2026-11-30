@@ -13,6 +13,7 @@ from grapk_lib.models import (
     SOURCE_APK_COMBO,
     SOURCE_APK_MIRROR,
     SOURCE_APK_PURE,
+    SOURCE_APTOIDE,
     SOURCE_F_DROID,
     SOURCE_GOOGLE_PLAY,
     SOURCE_HUAWEI,
@@ -109,6 +110,15 @@ class TestRouter(unittest.TestCase):
         dec_am = route_request(resolve_input("https://www.apkmirror.com/apk/whatsapp-inc/whatsapp/"))
         self.assertEqual(dec_am.source_id, SOURCE_APK_MIRROR)
         self.assertEqual(dec_am.engine, ENGINE_GRAPK)
+
+    def test_aptoide_routes_to_grapk_adapter(self) -> None:
+        dec_url = route_request(resolve_input("https://whatsapp.en.aptoide.com/app"))
+        self.assertEqual(dec_url.source_id, SOURCE_APTOIDE)
+        self.assertEqual(dec_url.engine, ENGINE_GRAPK)
+
+        dec_explicit = route_request(resolve_input("org.fdroid.fdroid"), explicit_source="aptoide")
+        self.assertEqual(dec_explicit.source_id, SOURCE_APTOIDE)
+        self.assertEqual(dec_explicit.engine, ENGINE_GRAPK)
 
 
 if __name__ == "__main__":

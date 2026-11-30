@@ -94,3 +94,7 @@ Verified against `apkeep 1.0.0` ([EFForg/apkeep](https://github.com/EFForg/apkee
 ### Built-in Provider: `APKMirrorProvider` (`apk-mirror`)
 - Clean-room HTML parser for `https://www.apkmirror.com` (`?post_type=app_release&searchtype=app&s=`, `.variants-table`, `a.downloadButton`, `.card-with-tabs` final download link).
 - Detects Cloudflare anti-bot challenges (`HTTP 403` / `Cf-Mitigated: challenge`) and fails honestly with `GrapkExecutionError` without bypassing.
+
+### Built-in Provider: `AptoideProvider` (`aptoide`)
+- Uses Aptoide JSON APIs (`https://ws75.aptoide.com/api/7/apps/search`, `app/getMeta`, `app/getVersions`) with fallbacks to `https://web-api-cache.aptoide.com/search` and `https://webservices.aptoide.com/webservices/3/getApkInfo/id:<id>/json`.
+- Supports keyword search, package ID and `*.aptoide.com` URL resolution (`?app_id=` and `<uname>.en.aptoide.com/app`), historical version lookup, `filesize` + `md5sum` verification, and warnings for non-`TRUSTED` `malware.rank` builds.
