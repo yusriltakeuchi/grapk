@@ -298,6 +298,38 @@ class TestInstaller(unittest.TestCase):
             self.assertTrue(installed.is_file())
             self.assertEqual(installed.read_bytes(), bin_bytes)
 
+    def test_install_pymobiledevice3_creates_isolated_venv(self) -> None:
+        calls: list[list[str]] = []
+
+        def fake_runner(argv: list[str], **kw: object) -> ProcessOutput:
+            calls.append(list(argv))
+            if "venv" in argv and "pip" not in argv:
+                venv_path = Path(argv[-1])
+                (venv_path / "bin").mkdir(parents=True, exist_ok=True)
+                (venv_path / "bin" / "python").write_text("#!/bin/sh\n", encoding="utf-8")
+                return ProcessOutput(argv, 0, "created venv", "")
+            if "pip" in argv and "install" in argv:
+                py_idx = argv.index("--python") + 1
+                pm3 = Path(argv[py_idx]).parent / "pymobiledevice3"
+                pm3.write_text("#!/bin/sh\necho 11.67.1\n", encoding="utf-8")
+                pm3.chmod(0o755)
+                return ProcessOutput(argv, 0, "Installed pymobiledevice3", "")
+            return ProcessOutput(argv, 0, "11.67.1", "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "tools"
+            with mock.patch("grapk_lib.installer.shutil.which", side_effect=lambda n: "/usr/local/bin/uv" if n == "uv" else None):
+                res = installer.install_tool(
+                    "pymobiledevice3",
+                    tools_root=root,
+                    runner=fake_runner,
+                    system="Darwin",
+                    machine="arm64",
+                )
+            self.assertEqual(res["method"], "uv-venv")
+            self.assertEqual(res["version"], installer.LOCKED_PYMOBILEDEVICE3_VERSION)
+            self.assertTrue(Path(res["path"]).is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -33,6 +33,7 @@ LOCKED_GOOPDL_VERSION = "2.0.4"
 LOCKED_APKEEP_VERSION = "1.0.0"
 LOCKED_APKEDITOR_VERSION = "1.4.9"
 LOCKED_IPATOOL_VERSION = "0.1.8"
+LOCKED_PYMOBILEDEVICE3_VERSION = "11.67.1"
 LOCKED_PYFIGLET_VERSION = "1.0.4"
 
 PYFIGLET_WHEEL_FILENAME = f"pyfiglet-{LOCKED_PYFIGLET_VERSION}-py3-none-any.whl"
@@ -48,9 +49,10 @@ LOCKED_TOOL_VERSIONS: Dict[str, str] = {
     "apkeep": LOCKED_APKEEP_VERSION,
     "apkeditor": LOCKED_APKEDITOR_VERSION,
     "ipatool": LOCKED_IPATOOL_VERSION,
+    "pymobiledevice3": LOCKED_PYMOBILEDEVICE3_VERSION,
 }
 
-INSTALLABLE_TOOLS: Tuple[str, ...] = ("goopdl", "apkeep", "apkeditor", "ipatool")
+INSTALLABLE_TOOLS: Tuple[str, ...] = ("goopdl", "apkeep", "apkeditor", "ipatool", "pymobiledevice3")
 
 TOOL_ALIASES: Dict[str, str] = {
     "goopdl": "goopdl",
@@ -61,6 +63,10 @@ TOOL_ALIASES: Dict[str, str] = {
     "ipatool": "ipatool",
     "ipatool-rs": "ipatool",
     "ipatool_rs": "ipatool",
+    "pymobiledevice3": "pymobiledevice3",
+    "pm3": "pymobiledevice3",
+    "ios-device": "pymobiledevice3",
+    "ios_device": "pymobiledevice3",
 }
 
 
@@ -319,6 +325,10 @@ def managed_tool_candidates(
     tool_dir = root / norm_tool / version
     if norm_tool == "apkeditor":
         return [tool_dir / f"APKEditor-{version}.jar"]
+    if norm_tool == "pymobiledevice3":
+        if sys_name.startswith("win"):
+            return [tool_dir / "venv" / "Scripts" / "pymobiledevice3.exe"]
+        return [tool_dir / "venv" / "bin" / "pymobiledevice3"]
     return [
         tool_dir / f"{norm_tool}{suffix}",
         tool_dir / "bin" / f"{norm_tool}{suffix}",
@@ -424,7 +434,8 @@ def _smoke_test_tool(
             )
         return (combined.splitlines()[0][:64] if combined else LOCKED_APKEDITOR_VERSION), warnings
 
-    res = runner([str(target_path), "--version"], timeout=20)
+    ver_flag = "version" if tool == "pymobiledevice3" else "--version"
+    res = runner([str(target_path), ver_flag], timeout=20)
     if res.returncode != 0:
         detail = redact_secrets((res.stderr or res.stdout).strip())
         raise GrapkExecutionError(
@@ -621,6 +632,75 @@ def _install_apkeep_macos(
     )
 
 
+def _install_pymobiledevice3_venv(
+    *,
+    tools_root: Path,
+    host_os: str,
+    force: bool = False,
+    runner: SubprocessRunner = run_subprocess,
+) -> Dict[str, Any]:
+    """Install version-locked pymobiledevice3 into an isolated virtualenv outside the skill directory."""
+    tool_dir = tools_root / "pymobiledevice3" / LOCKED_PYMOBILEDEVICE3_VERSION
+    venv_dir = tool_dir / "venv"
+    dest_exe = managed_tool_candidates("pymobiledevice3", tools_root=tools_root, system=host_os)[0]
+    venv_python = (
+        venv_dir / "Scripts" / "python.exe"
+        if host_os == "windows"
+        else venv_dir / "bin" / "python"
+    )
+
+    if force and venv_dir.exists():
+        shutil.rmtree(venv_dir, ignore_errors=True)
+    tool_dir.mkdir(parents=True, exist_ok=True)
+
+    uv_bin = shutil.which("uv")
+    method = "uv-venv" if uv_bin else "python-venv"
+    if uv_bin:
+        if not venv_python.exists():
+            res_venv = runner([uv_bin, "venv", str(venv_dir)], timeout=120)
+            if res_venv.returncode != 0:
+                detail = redact_secrets((res_venv.stderr or res_venv.stdout).strip())
+                raise GrapkExecutionError(
+                    f"uv failed to create virtualenv for pymobiledevice3: {detail or f'exit code {res_venv.returncode}'}"
+                )
+        res_pip = runner(
+            [uv_bin, "pip", "install", "--python", str(venv_python), f"pymobiledevice3=={LOCKED_PYMOBILEDEVICE3_VERSION}"],
+            timeout=600,
+        )
+    else:
+        if not venv_python.exists():
+            res_venv = runner([sys.executable, "-m", "venv", str(venv_dir)], timeout=180)
+            if res_venv.returncode != 0:
+                detail = redact_secrets((res_venv.stderr or res_venv.stdout).strip())
+                raise GrapkExecutionError(
+                    f"python -m venv failed for pymobiledevice3: {detail or f'exit code {res_venv.returncode}'}"
+                )
+        res_pip = runner(
+            [str(venv_python), "-m", "pip", "install", "--no-input", f"pymobiledevice3=={LOCKED_PYMOBILEDEVICE3_VERSION}"],
+            timeout=600,
+        )
+
+    if res_pip.returncode != 0 or not dest_exe.is_file():
+        detail = redact_secrets((res_pip.stderr or res_pip.stdout).strip())
+        raise GrapkExecutionError(
+            f"Failed to install pymobiledevice3=={LOCKED_PYMOBILEDEVICE3_VERSION}: {detail or f'exit code {res_pip.returncode}'}"
+        )
+
+    detected_ver, warnings = _smoke_test_tool("pymobiledevice3", dest_exe, runner=runner)
+    return {
+        "tool": "pymobiledevice3",
+        "version": LOCKED_PYMOBILEDEVICE3_VERSION,
+        "detected_version": detected_ver,
+        "version_locked": True,
+        "method": method,
+        "asset": f"pypi:pymobiledevice3=={LOCKED_PYMOBILEDEVICE3_VERSION}",
+        "path": str(dest_exe),
+        "sha256": compute_sha256(dest_exe),
+        "already_installed": False,
+        "warnings": warnings,
+    }
+
+
 def install_tool(
     tool: str,
     *,
@@ -656,6 +736,13 @@ def install_tool(
 
     spec = resolve_locked_artifact(norm_tool, system=host_os, machine=host_arch)
     if spec is None:
+        if norm_tool == "pymobiledevice3":
+            return _install_pymobiledevice3_venv(
+                tools_root=root,
+                host_os=host_os,
+                force=force,
+                runner=runner,
+            )
         if norm_tool == "apkeep" and host_os == "darwin":
             return _install_apkeep_macos(
                 tools_root=root,

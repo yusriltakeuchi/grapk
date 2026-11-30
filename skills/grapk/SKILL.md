@@ -78,7 +78,7 @@ python3 <skill-dir>/scripts/grapk.py doctor --json
 python3 <skill-dir>/scripts/grapk.py install --json
 ```
 
-- When `goopdl`, `apkeep`, `APKEditor` (for `--packaging merge`), or `ipatool` (for `--source app-store`) is missing, `grapk.py` automatically detects the host PC OS/CPU architecture and installs **version-locked, SHA-256-verified** releases into `~/.grapk/tools/` (`goopdl 2.0.4`, `apkeep 1.0.0`, `APKEditor 1.4.9`, `ipatool 0.1.8`), outside the skill folder.
+- When `goopdl`, `apkeep`, `APKEditor` (for `--packaging merge`), `ipatool` (for `--source app-store`), or `pymobiledevice3` (for iOS pairing & `.ipa` install) is missing, `grapk.py` automatically detects the host PC OS/CPU architecture and installs **version-locked** releases into `~/.grapk/tools/` (`goopdl 2.0.4`, `apkeep 1.0.0`, `APKEditor 1.4.9`, `ipatool 0.1.8`, `pymobiledevice3 11.67.1` in an isolated venv), outside the skill folder.
 - Pass `--no-auto-install` (or set `GRAPK_AUTO_INSTALL=0`) when running in strict offline/pre-provisioned environments, or `--prefer-managed` to prioritize the locked cache over `PATH`.
 - Never run `goopdl auth logout` or print credentials/tokens (`password`, `password_token`). Use `grapk.py auth status|login|logout` safely when managing Apple ID App Store sessions.
 
@@ -196,6 +196,9 @@ python3 <skill-dir>/scripts/grapk.py bulk com.whatsapp org.mozilla.fennec_fdroid
 
 - Downloads are always saved outside the skill directory (default `~/Downloads/Grapk/`).
 - Do not install downloaded APKs onto a connected ADB device unless the user explicitly asks.
+- **Post-Download iOS Device Install Prompt (`.ipa` targets):** After downloading an `.ipa` file (unless `--install-device` was already passed), **always ask the user cleanly** (via `ask_question` or numbered choice) whether they want to install it onto a connected iPhone/iPad via `pymobiledevice3` or just keep the `.ipa`:
+  - `Tidak, simpan file .ipa saja` -> finish immediately.
+  - `Ya, hubungkan, pairing, dan install ke iPhone/iPad (pymobiledevice3)` -> run `grapk.py ios devices --json` -> if pairing is needed, instruct the user to unlock their iPhone and tap **"Trust This Computer"**, run `grapk.py ios pair [--udid ...] --json` -> then install with `grapk.py ios install <ipa_path> [--udid ...] --json`.
 
 ---
 

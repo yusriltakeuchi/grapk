@@ -180,6 +180,36 @@ def print_auth_human(payload: Dict[str, Any]) -> None:
         print(f"- Detail  : {redact_secrets(str(payload['detail']))}")
 
 
+def print_ios_devices_human(devices: List[Dict[str, Any]]) -> None:
+    """Render connected iOS/iPadOS devices detected via pymobiledevice3."""
+    print("Connected iOS Devices (pymobiledevice3)\n")
+    if not devices:
+        print("No iOS devices detected via usbmuxd. Connect your iPhone/iPad via USB and unlock it.")
+        return
+    print(f"{'#':<4} {'Name':<24} {'Model':<16} {'iOS':<10} {'Conn':<8} {'UDID'}")
+    print("-" * 100)
+    for idx, dev in enumerate(devices, start=1):
+        print(
+            f"{idx:<4} {str(dev.get('name') or '')[:22]:<24} "
+            f"{str(dev.get('product_type') or '')[:14]:<16} "
+            f"{str(dev.get('ios_version') or '')[:8]:<10} "
+            f"{str(dev.get('connection_type') or '')[:6]:<8} "
+            f"{dev.get('udid') or ''}"
+        )
+
+
+def print_ios_install_human(install_res: Dict[str, Any]) -> None:
+    """Render iOS pairing/installation result."""
+    print("\niOS Device Installation Completed")
+    print(f"- Device : {install_res.get('device_name') or install_res.get('device_udid')}")
+    print(f"- UDID   : {install_res.get('device_udid')}")
+    if install_res.get("ios_version"):
+        print(f"- iOS    : {install_res['ios_version']}")
+    if install_res.get("paired_during_install"):
+        print("- Pairing: Newly paired during installation")
+    print(f"- IPA    : {install_res.get('ipa_path')}")
+
+
 def print_download_human(res: DownloadResult) -> None:
     """Render the standardized Download completed report."""
     total = sum(a.size_bytes for a in res.artifacts)

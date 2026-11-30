@@ -108,3 +108,13 @@ Verified against `Kosthi/ipatool-rs 0.1.8` ([Kosthi/ipatool-rs](https://github.c
 - **Authentication & Secret Scrubbing**: Uses `ipatool auth status|login|revoke` backed by the OS Keychain (or `--keychain-passphrase` / `GRAPK_IPATOOL_KEYCHAIN_PASSPHRASE`). Grapk immediately scrubs `password` and `password_token` fields from `ipatool auth info --format json` output before returning diagnostics or manifests.
 - **2FA Handling**: If Apple requests two-factor authentication, `grapk.py auth login` prompts interactively in a TTY or returns `GrapkAuthError` (`details.requires_2fa = true`) in `--json` mode so the user can re-run with `--auth-code <code>`.
 - **Download & Patching**: Always supplies an explicit `.ipa` file path to `-o` (avoiding `Is a directory (os error 21)`), passes `--purchase` by default (`--no-purchase` to opt out), and verifies `Payload/*.app/Info.plist` + `SC_Info/*.sinf` via Python stdlib `zipfile` + `plistlib`.
+
+---
+
+## 5. iOS Device Pairing & IPA Installer: `pymobiledevice3` (`engines/ios_device.py`)
+
+Verified against `pymobiledevice3 11.67.1` ([doronz88/pymobiledevice3](https://github.com/doronz88/pymobiledevice3)), managed inside an isolated virtualenv at `~/.grapk/tools/pymobiledevice3/11.67.1/venv/`.
+
+- **Discovery**: `pymobiledevice3 usbmux list` (`NO_COLOR=1`) lists USB/Wi-Fi devices without triggering pairing.
+- **Pairing**: `pymobiledevice3 lockdown info [--udid <UDID>]` verifies trust status; if unpaired, `pymobiledevice3 lockdown pair [--udid <UDID>]` prompts **"Trust This Computer"** + passcode on the iPhone.
+- **Install**: `pymobiledevice3 apps install [--udid <UDID>] <file.ipa>` installs via `InstallationProxyService` (no `sudo` / iOS 17 developer tunnel required). Exposed via `grapk.py ios devices|pair|install` and optional `--install-device` / post-download interactive `[y/N]` prompt.

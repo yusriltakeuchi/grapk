@@ -14,6 +14,7 @@ from . import __author__, __repo_url__, __version__
 from .engines.apkeep import APKEEP_INSTALL_URL, ApkeepAdapter
 from .engines.goopdl import GOOPDL_INSTALL_URL, GoopdlAdapter
 from .engines.grapk import GrapkAdapter
+from .engines.ios_device import IosDeviceAdapter, PYMOBILEDEVICE3_URL
 from .engines.ipatool import IPATOOL_INSTALL_URL, IpatoolAdapter
 from .installer import (
     LOCKED_APKEDITOR_VERSION,
@@ -21,6 +22,7 @@ from .installer import (
     LOCKED_GOOPDL_VERSION,
     LOCKED_IPATOOL_VERSION,
     LOCKED_PYFIGLET_VERSION,
+    LOCKED_PYMOBILEDEVICE3_VERSION,
     LOCKED_TOOL_VERSIONS,
     find_managed_pyfiglet_dir,
     find_managed_tool,
@@ -56,6 +58,7 @@ def run_doctor(
     apkeep: Optional[ApkeepAdapter] = None,
     grapk_engine: Optional[GrapkAdapter] = None,
     ipatool: Optional[IpatoolAdapter] = None,
+    ios_device: Optional[IosDeviceAdapter] = None,
     runner: SubprocessRunner = run_subprocess,
     auto_install: bool = False,
     allow_brew_fallback: bool = False,
@@ -65,6 +68,7 @@ def run_doctor(
     apkeep_adapter = apkeep or ApkeepAdapter(runner=runner)
     grapk_adapter = grapk_engine or GrapkAdapter()
     ipatool_adapter = ipatool or IpatoolAdapter(runner=runner)
+    ios_adapter = ios_device or IosDeviceAdapter(runner=runner)
 
     install_report: Optional[Dict[str, Any]] = None
     if auto_install:
@@ -83,6 +87,8 @@ def run_doctor(
             missing_targets.append("apkeditor")
         if not ipatool_adapter.detect_binary():
             missing_targets.append("ipatool")
+        if not ios_adapter.detect_binary():
+            missing_targets.append("pymobiledevice3")
         if missing_targets:
             install_report = install_tools(
                 missing_targets,
@@ -400,6 +406,32 @@ def run_doctor(
             }
         )
 
+    pm3_bin = ios_adapter.detect_binary()
+    pm3_ver = ios_adapter.get_version() if pm3_bin else None
+    if pm3_bin:
+        pm3_locked_ok = _version_matches_locked(pm3_ver, LOCKED_PYMOBILEDEVICE3_VERSION)
+        checks.append(
+            {
+                "level": "OK" if pm3_locked_ok else "WARN",
+                "name": "Optional iOS device installer (pymobiledevice3)",
+                "detail": f"{pm3_bin} (version: {pm3_ver or 'unknown'}; locked: {LOCKED_PYMOBILEDEVICE3_VERSION})",
+                "action": (
+                    None
+                    if pm3_locked_ok
+                    else f"Run `grapk.py install pymobiledevice3 --force` for locked {LOCKED_PYMOBILEDEVICE3_VERSION}."
+                ),
+            }
+        )
+    else:
+        checks.append(
+            {
+                "level": "INFO",
+                "name": "Optional iOS device installer (pymobiledevice3)",
+                "detail": f"not installed (locked: {LOCKED_PYMOBILEDEVICE3_VERSION}; used by `grapk.py ios` for iPhone pairing and .ipa install)",
+                "action": f"Run `grapk.py install pymobiledevice3` or install from {PYMOBILEDEVICE3_URL}.",
+            }
+        )
+
     try:
         tools_dir = str(get_tools_root())
     except Exception:
@@ -433,6 +465,12 @@ def run_doctor(
                 "locked_version": LOCKED_IPATOOL_VERSION,
                 "path": ipatool_bin,
                 "logged_in": bool(ipatool_auth.get("logged_in")),
+            },
+            "pymobiledevice3": {
+                "available": bool(pm3_bin),
+                "version": pm3_ver,
+                "locked_version": LOCKED_PYMOBILEDEVICE3_VERSION,
+                "path": pm3_bin,
             },
             "apkeditor": {
                 "available": bool(apkeditor_bin),

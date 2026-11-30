@@ -1,7 +1,7 @@
 {
   "name": "grapk",
-  "description": "Universal APK Grabber & Download Orchestrator. Discovers, retrieves, verifies, and organizes Android APKs from Google Play (via goopdl) and F-Droid / APKPure / supported repositories (via apkeep) with deterministic engine routing.",
-  "version": "0.4.0",
+  "description": "Universal APK & iOS IPA Grabber & Download Orchestrator across Google Play (goopdl), F-Droid/APKPure (apkeep), Samsung Galaxy Store/APKCombo/APKMirror/Aptoide (GrapkAdapter), and Apple App Store (ipatool + pymobiledevice3).",
+  "version": "0.5.0",
   "author": {
     "name": "@yusriltakeuchi"
   },
@@ -9,13 +9,18 @@
   "license": "MIT",
   "keywords": [
     "android",
+    "ios",
     "apk",
+    "ipa",
     "google-play",
+    "app-store",
     "f-droid",
     "apkpure",
     "aptoide",
     "goopdl",
     "apkeep",
+    "ipatool",
+    "pymobiledevice3",
     "agent-skill"
   ]
 }

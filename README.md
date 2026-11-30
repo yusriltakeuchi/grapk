@@ -27,7 +27,7 @@ Need an Android APK without juggling different tools, store flags, or split-APK 
 
 Grapk sits on top of native download engines — **[goopdl](https://villoh.github.io/goopdl/)** for Google Play, **[apkeep](https://github.com/EFForg/apkeep)** for F-Droid/APKPure/Huawei AppGallery, and **[ipatool-rs](https://github.com/Kosthi/ipatool-rs)** for Apple App Store `.ipa` files — plus a built-in extensible Python engine (**`GrapkAdapter`**) supporting **Samsung Galaxy Store**, **APKCombo**, **APKMirror**, and **Aptoide**. It detects the source deterministically, lets you choose packaging/platform/auth up front, checks SHA-256 and store digests, and saves everything neatly outside the skill folder.
 
-The skill itself uses only the Python 3.9+ standard library. When `goopdl`, `apkeep`, `APKEditor`, or `ipatool` is missing, Grapk automatically detects your PC's OS/architecture and installs **version-locked, SHA-256-verified** builds (`goopdl 2.0.4`, `apkeep 1.0.0`, `APKEditor 1.4.9`, `ipatool 0.1.8`) into `~/.grapk/tools/` (pass `--no-auto-install` to disable), and never silently switches to untrusted mirrors.
+The skill itself uses only the Python 3.9+ standard library. When `goopdl`, `apkeep`, `APKEditor`, `ipatool`, or `pymobiledevice3` (for USB iPhone pairing and `.ipa` installation) is missing, Grapk automatically detects your PC's OS/architecture and installs **version-locked** builds (`goopdl 2.0.4`, `apkeep 1.0.0`, `APKEditor 1.4.9`, `ipatool 0.1.8`, `pymobiledevice3 11.67.1` in an isolated venv) into `~/.grapk/tools/` (pass `--no-auto-install` to disable), and never silently switches to untrusted mirrors.
 
 ## Quick start
 
@@ -117,6 +117,9 @@ python3 skills/grapk/scripts/grapk.py download org.mozilla.fennec_fdroid --sourc
 python3 skills/grapk/scripts/grapk.py download org.fdroid.fdroid --source aptoide
 python3 skills/grapk/scripts/grapk.py auth status --source app-store
 python3 skills/grapk/scripts/grapk.py download com.yurani.fuelmeter --source app-store
+python3 skills/grapk/scripts/grapk.py ios devices
+python3 skills/grapk/scripts/grapk.py ios pair
+python3 skills/grapk/scripts/grapk.py ios install ~/Downloads/Grapk/app-store/com.yurani.fuelmeter/latest/com.yurani.fuelmeter-latest.ipa
 ```
 
 See [examples](docs/examples.md) for `--packaging bundle`, `--packaging merge`, `--arch tv`, `--extras`, and `bulk` queues.
@@ -190,8 +193,8 @@ No. Local SHA-256 only confirms the file did not corrupt after download. Google 
 ## Documentation
 
 - [Samsung Galaxy Store Guide](docs/samsung-galaxy-store.md): supported Samsung apps list, stub limits, and `--device-model` / `--sdk` / `--csc` flags.
-- [Usage Examples](docs/examples.md): common commands for Google Play, F-Droid, APKPure, Android TV, and bulk queues.
-- [Architecture](docs/architecture.md): modules, data flow, and safety boundaries.
+- [Usage Examples](docs/examples.md): common commands for Google Play, F-Droid, APKPure, Aptoide, Apple App Store (`.ipa`), and iOS device install.
+- [Architecture](docs/architecture.md): modules, engines, and safety boundaries.
 - [Engine Reference](skills/grapk/references/engine-reference.md): `goopdl` and `apkeep` flags and exit codes.
 - [Source Routing](skills/grapk/references/source-routing.md) & [Supported Sources](skills/grapk/references/supported-sources.md).
 - [Security & Integrity](skills/grapk/references/security-and-integrity.md) & [Troubleshooting](skills/grapk/references/troubleshooting.md).

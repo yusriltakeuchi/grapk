@@ -15,6 +15,7 @@ from .download_manager import DownloadManager
 from .engines.apkeep import ApkeepAdapter
 from .engines.goopdl import GoopdlAdapter
 from .engines.grapk import GrapkAdapter
+from .engines.ios_device import IosDeviceAdapter
 from .engines.ipatool import IpatoolAdapter
 from .installer import auto_install_enabled, install_tools, prefer_managed_tools
 from .models import (
@@ -37,6 +38,8 @@ from .output import (
     print_download_human,
     print_info_human,
     print_install_human,
+    print_ios_devices_human,
+    print_ios_install_human,
     print_search_human,
 )
 from .process import redact_secrets
@@ -124,15 +127,37 @@ def build_parser() -> argparse.ArgumentParser:
     _add_runtime_flags(p_auth_logout)
     p_auth_logout.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
+    # ios device commands (pymobiledevice3)
+    p_ios = sub.add_parser("ios", help="Discover, pair, and install .ipa apps onto connected iOS devices.")
+    ios_sub = p_ios.add_subparsers(dest="ios_action", required=True)
+
+    p_ios_dev = ios_sub.add_parser("devices", help="List connected iPhones/iPads via pymobiledevice3 usbmux.")
+    p_ios_dev.add_argument("--usb", action="store_true", help="Only list USB-connected devices.")
+    _add_runtime_flags(p_ios_dev)
+    p_ios_dev.add_argument("--json", action="store_true", help="Emit structured JSON output.")
+
+    p_ios_pair = ios_sub.add_parser("pair", help="Pair ('Trust This Computer') with a connected iOS device.")
+    p_ios_pair.add_argument("--udid", help="Target iOS device UDID.")
+    _add_runtime_flags(p_ios_pair)
+    p_ios_pair.add_argument("--json", action="store_true", help="Emit structured JSON output.")
+
+    p_ios_inst = ios_sub.add_parser("install", help="Install a downloaded .ipa onto a connected iOS device.")
+    p_ios_inst.add_argument("ipa_path", help="Path to the .ipa file to install.")
+    p_ios_inst.add_argument("--udid", help="Target iOS device UDID.")
+    p_ios_inst.add_argument("--no-pair", dest="auto_pair", action="store_false", default=True, help="Fail instead of auto-pairing if device is untrusted.")
+    p_ios_inst.add_argument("--developer", action="store_true", help="Install as a developer package.")
+    _add_runtime_flags(p_ios_inst)
+    p_ios_inst.add_argument("--json", action="store_true", help="Emit structured JSON output.")
+
     # install
     p_inst = sub.add_parser(
         "install",
-        help="Install version-locked dependencies (goopdl, apkeep, APKEditor, ipatool) for this PC.",
+        help="Install version-locked dependencies (goopdl, apkeep, APKEditor, ipatool, pymobiledevice3) for this PC.",
     )
     p_inst.add_argument(
         "targets",
         nargs="*",
-        help="Tools to install: goopdl, apkeep, apkeditor, ipatool, or all (default: all).",
+        help="Tools to install: goopdl, apkeep, apkeditor, ipatool, pymobiledevice3, or all (default: all).",
     )
     p_inst.add_argument(
         "--force",
@@ -328,6 +353,17 @@ def _add_download_flags(p: argparse.ArgumentParser, *, include_version: bool = T
         action="store_false",
         help="Do not pass --purchase when downloading from Apple App Store.",
     )
+    p.add_argument(
+        "--install-device",
+        action="store_true",
+        help="Automatically pair and install downloaded .ipa onto a connected iPhone/iPad via pymobiledevice3.",
+    )
+    p.add_argument(
+        "--no-install-prompt",
+        action="store_true",
+        help="Skip interactive terminal prompt asking whether to install downloaded .ipa onto a connected iPhone/iPad.",
+    )
+    p.add_argument("--udid", help="Target iOS device UDID when installing downloaded .ipa.")
     _add_custom_source_flags(p)
     p.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
@@ -342,6 +378,44 @@ def _maybe_print_cli_banner(args: argparse.Namespace, *, allow_auto_install: boo
     print()
 
 
+def _prompt_and_install_ipa(
+    ipa_path: Path,
+    *,
+    ios_adapter: IosDeviceAdapter,
+    explicit_udid: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Interactively ask whether to install a downloaded .ipa onto a connected iOS device."""
+    ans = input(f"\nInstall {ipa_path.name} to a connected iPhone/iPad via pymobiledevice3? [y/N]: ").strip().lower()
+    if ans not in ("y", "yes"):
+        return None
+
+    chosen_udid = explicit_udid
+    if not chosen_udid:
+        devices = ios_adapter.list_devices()
+        if not devices:
+            raise GrapkValidationError(
+                "No iPhone/iPad detected via USB.",
+                hint="Connect your iPhone/iPad via USB, unlock it, and run `grapk.py ios install ...`.",
+            )
+        if len(devices) == 1:
+            chosen_udid = str(devices[0]["udid"])
+        else:
+            print("\nSelect target iOS device:")
+            for idx, dev in enumerate(devices, start=1):
+                print(f"  {idx}. {dev.get('name')} ({dev.get('product_type')}, iOS {dev.get('ios_version')}) [{dev.get('udid')}]")
+            pick = input("Device number [1]: ").strip() or "1"
+            if not pick.isdigit() or not (1 <= int(pick) <= len(devices)):
+                raise GrapkValidationError(f"Invalid device selection: {pick!r}.")
+            chosen_udid = str(devices[int(pick) - 1]["udid"])
+
+    pairing = ios_adapter.check_pairing(udid=chosen_udid)
+    if not pairing.get("paired"):
+        print("Device is not paired yet. Unlock your iPhone/iPad and tap 'Trust This Computer' when prompted...")
+        ios_adapter.pair_device(udid=chosen_udid)
+
+    return ios_adapter.install_ipa(ipa_path, udid=chosen_udid, auto_pair=False)
+
+
 def _handle_command(
     args: argparse.Namespace,
     *,
@@ -349,6 +423,7 @@ def _handle_command(
     apkeep: Optional[ApkeepAdapter] = None,
     grapk_engine: Optional[GrapkAdapter] = None,
     ipatool: Optional[IpatoolAdapter] = None,
+    ios_device: Optional[IosDeviceAdapter] = None,
     manager: Optional[DownloadManager] = None,
 ) -> int:
     eff_auto_install = auto_install_enabled(False if getattr(args, "no_auto_install", False) else None)
@@ -359,6 +434,7 @@ def _handle_command(
         or apkeep is not None
         or grapk_engine is not None
         or ipatool is not None
+        or ios_device is not None
         or manager is not None
     )
 
@@ -414,6 +490,10 @@ def _handle_command(
         auto_install=eff_auto_install,
         prefer_managed=eff_prefer_managed,
         keychain_passphrase=getattr(args, "keychain_passphrase", None),
+    )
+    ios_adapter = ios_device or IosDeviceAdapter(
+        auto_install=eff_auto_install,
+        prefer_managed=eff_prefer_managed,
     )
     dl_manager = manager or DownloadManager(
         goopdl=goopdl_adapter,
@@ -480,6 +560,7 @@ def _handle_command(
             apkeep=apkeep_adapter,
             grapk_engine=grapk_adapter,
             ipatool=ipatool_adapter,
+            ios_device=ios_adapter,
             auto_install=bool(args.install),
             allow_brew_fallback=eff_allow_brew,
         )
@@ -488,6 +569,57 @@ def _handle_command(
         else:
             print_doctor_human(report)
         return 0 if report["healthy"] else 1
+
+    if args.command == "ios":
+        if args.ios_action == "devices":
+            devices = ios_adapter.list_devices(usb_only=bool(args.usb))
+            payload = {
+                "tool": "Grapk",
+                "command": "ios",
+                "action": "devices",
+                "status": "ok",
+                "devices": devices,
+            }
+            if args.json:
+                emit_json(payload)
+            else:
+                print_ios_devices_human(devices)
+            return 0
+        if args.ios_action == "pair":
+            pair_res = ios_adapter.pair_device(udid=args.udid)
+            payload = {
+                "tool": "Grapk",
+                "command": "ios",
+                "action": "pair",
+                "status": "ok",
+                **pair_res,
+            }
+            if args.json:
+                emit_json(payload)
+            else:
+                print(
+                    f"Paired iOS device: {pair_res.get('device_name') or pair_res.get('udid')} "
+                    f"(UDID: {pair_res.get('udid')}, iOS {pair_res.get('ios_version') or 'unknown'})"
+                )
+            return 0
+        inst_res = ios_adapter.install_ipa(
+            Path(args.ipa_path),
+            udid=args.udid,
+            auto_pair=bool(args.auto_pair),
+            developer=bool(args.developer),
+        )
+        payload = {
+            "tool": "Grapk",
+            "command": "ios",
+            "action": "install",
+            "status": "ok",
+            **inst_res,
+        }
+        if args.json:
+            emit_json(payload)
+        else:
+            print_ios_install_human(inst_res)
+        return 0
 
     if args.command == "search":
         resolved = resolve_input(args.query, grapk_engine=grapk_adapter)
@@ -866,10 +998,41 @@ def _handle_command(
             purchase=args.purchase,
             keychain_passphrase=getattr(args, "keychain_passphrase", None),
         )
+        primary_ipa = next((a.path for a in res.artifacts if a.artifact_type == "ipa"), None)
+        device_install: Optional[Dict[str, Any]] = None
+        if primary_ipa is not None and getattr(args, "install_device", False):
+            device_install = ios_adapter.install_ipa(
+                primary_ipa,
+                udid=getattr(args, "udid", None),
+                auto_pair=True,
+            )
+
         if args.json:
-            emit_json({"tool": "Grapk", "command": "download", "status": "ok", **download_result_to_dict(res)})
+            dl_payload: Dict[str, Any] = {
+                "tool": "Grapk",
+                "command": "download",
+                "status": "ok",
+                **download_result_to_dict(res),
+            }
+            if device_install is not None:
+                dl_payload["device_install"] = device_install
+            emit_json(dl_payload)
         else:
             print_download_human(res)
+            if device_install is not None:
+                print_ios_install_human(device_install)
+            elif (
+                primary_ipa is not None
+                and not getattr(args, "no_install_prompt", False)
+                and sys.stdin.isatty()
+            ):
+                prompted_res = _prompt_and_install_ipa(
+                    primary_ipa,
+                    ios_adapter=ios_adapter,
+                    explicit_udid=getattr(args, "udid", None),
+                )
+                if prompted_res is not None:
+                    print_ios_install_human(prompted_res)
         return 0
 
     if args.command == "bulk":
@@ -957,6 +1120,7 @@ def main(
     apkeep: Optional[ApkeepAdapter] = None,
     grapk_engine: Optional[GrapkAdapter] = None,
     ipatool: Optional[IpatoolAdapter] = None,
+    ios_device: Optional[IosDeviceAdapter] = None,
     manager: Optional[DownloadManager] = None,
 ) -> int:
     """CLI main entry point returning an integer exit code."""
@@ -971,6 +1135,7 @@ def main(
             apkeep=apkeep,
             grapk_engine=grapk_engine,
             ipatool=ipatool,
+            ios_device=ios_device,
             manager=manager,
         )
     except GrapkError as exc:

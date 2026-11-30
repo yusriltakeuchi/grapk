@@ -2,6 +2,20 @@
 
 All notable changes to **Grapk** will be documented in this file.
 
+## [0.5.0] - 2026-11-30
+
+### Added
+- **Apple App Store (`.ipa`) support via `IpatoolAdapter`** (`engines/ipatool.py`, `Kosthi/ipatool-rs 0.1.8`): supports `app-store` source routing (`--source app-store`, `apps.apple.com`, `itunes.apple.com`, numeric Apple App IDs), Apple ID authentication (`grapk.py auth status|login|logout` with OS Keychain reuse, interactive/stdin password handling, and Apple 2FA `--auth-code` / `requires_2fa` reporting), App Store search, public iTunes Lookup metadata, version ID listing (`version list` newest-first + `coleleavitt/ipatool-rs` `list-versions` fallback), and `.ipa` downloads with default free-license `--purchase` (`--no-purchase` opt-out) and explicit `.ipa` `-o` file path handling.
+- **iOS Device Pairing & `.ipa` Installation via `IosDeviceAdapter`** (`engines/ios_device.py`, `pymobiledevice3 11.67.1`): adds `grapk.py ios devices`, `grapk.py ios pair` (*"Trust This Computer"* lockdown pairing), and `grapk.py ios install`, plus post-download `[y/N]` interactive install prompts (and `--install-device` / `--udid` flags) alongside guided `SKILL.md` prompts.
+- **Isolated `pymobiledevice3` & Prebuilt `ipatool` Auto-Installer** (`installer.py`, `doctor.py`): pins `ipatool 0.1.8` (`.tar.xz`/`.zip` with SHA-256 verification) and `pymobiledevice3 11.67.1` in an isolated `~/.grapk/tools/pymobiledevice3/11.67.1/venv/` virtualenv (`uv` or stdlib `venv` + `pip`), wired into `grapk.py install` and `grapk.py doctor`.
+- **Stdlib `.ipa` Verification & Packaging Bypass** (`verifier.py`, `packager.py`): inspects `Payload/*.app/Info.plist`, FairPlay `SC_Info/*.sinf`, and `iTunesMetadata.plist` using `zipfile` + `plistlib`, and passes `.ipa`/`.pkg` packages through Android split-APK packager modes unmodified.
+- **Credential Scrubbing Guards** (`process.py`, `engines/ipatool.py`): immediately strips `password` and `password_token` from `ipatool auth info --format json` output and extends `redact_secrets()` for Apple credentials/passphrases.
+- Unit tests in `tests/test_ipatool_adapter.py`, `tests/test_ios_device.py`, `tests/test_installer.py`, `tests/test_resolver.py`, and `tests/test_router.py` (121 total passing tests).
+
+### Changed
+- Updated `SKILL.md` with mandatory App Store auth method onboarding prompts (Keychain reuse vs email/password + 2FA) and post-download iOS device install confirmation prompts.
+- Updated `README.md`, `docs/architecture.md`, `docs/examples.md`, `supported-sources.md`, `source-routing.md`, and `engine-reference.md` for Apple App Store and `pymobiledevice3`.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added
