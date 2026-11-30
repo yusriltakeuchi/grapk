@@ -10,9 +10,11 @@ SOURCE_GOOGLE_PLAY = "google-play"
 SOURCE_F_DROID = "f-droid"
 SOURCE_APK_PURE = "apk-pure"
 SOURCE_HUAWEI = "huawei-app-gallery"
+SOURCE_SAMSUNG = "samsung-galaxy-store"
 
 ENGINE_GOOPDL = "goopdl"
 ENGINE_APKEEP = "apkeep"
+ENGINE_GRAPK = "grapk"
 
 VALID_GOOPDL_ARCHS = ("arm64", "armv7", "x86", "x86_64", "tv")
 DEFAULT_ARCH = "arm64"
@@ -39,6 +41,7 @@ SOURCE_DISPLAY_NAMES: Dict[str, str] = {
     SOURCE_F_DROID: "F-Droid",
     SOURCE_APK_PURE: "APKPure",
     SOURCE_HUAWEI: "Huawei AppGallery",
+    SOURCE_SAMSUNG: "Samsung Galaxy Store",
 }
 
 APKPURE_SECURITY_WARNING = (

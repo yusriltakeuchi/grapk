@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Iterable, Optional
+from typing import Dict, Iterable, Optional
 
+from .engines.grapk import DEFAULT_GRAPK_ADAPTER, GrapkAdapter
 from .models import (
     DEFAULT_APKEEP_SOURCES,
     ENGINE_APKEEP,
     ENGINE_GOOPDL,
+    ENGINE_GRAPK,
     GrapkRoutingError,
     GrapkSecurityError,
     ResolvedInput,
@@ -17,6 +19,7 @@ from .models import (
     SOURCE_F_DROID,
     SOURCE_GOOGLE_PLAY,
     SOURCE_HUAWEI,
+    SOURCE_SAMSUNG,
 )
 
 SOURCE_ALIASES = {
@@ -37,23 +40,40 @@ SOURCE_ALIASES = {
     "huawei_app_gallery": SOURCE_HUAWEI,
     "huawei": SOURCE_HUAWEI,
     "appgallery": SOURCE_HUAWEI,
+    "samsung-galaxy-store": SOURCE_SAMSUNG,
+    "samsung_galaxy_store": SOURCE_SAMSUNG,
+    "samsung galaxy store": SOURCE_SAMSUNG,
+    "galaxy-store": SOURCE_SAMSUNG,
+    "galaxy_store": SOURCE_SAMSUNG,
+    "galaxystore": SOURCE_SAMSUNG,
+    "samsung-store": SOURCE_SAMSUNG,
+    "samsung_store": SOURCE_SAMSUNG,
+    "samsung": SOURCE_SAMSUNG,
 }
 
 
-def normalize_source(raw_source: Optional[str]) -> Optional[str]:
+def normalize_source(
+    raw_source: Optional[str],
+    *,
+    extra_aliases: Optional[Dict[str, str]] = None,
+) -> Optional[str]:
     """Normalize human-friendly source names into canonical Grapk source IDs."""
     if raw_source is None:
         return None
     key = raw_source.strip().lower()
     if not key:
         return None
-    if key in SOURCE_ALIASES:
-        return SOURCE_ALIASES[key]
+    merged_aliases = dict(SOURCE_ALIASES)
+    merged_aliases.update(DEFAULT_GRAPK_ADAPTER.source_aliases())
+    if extra_aliases:
+        merged_aliases.update(extra_aliases)
+    if key in merged_aliases:
+        return merged_aliases[key]
     raise GrapkRoutingError(
         f"Unsupported repository source: {raw_source!r}. "
-        "Supported sources are: google-play, f-droid, apk-pure"
-        " (and huawei-app-gallery if enabled in installed apkeep).",
-        hint="Specify --source google-play, --source f-droid, or --source apk-pure.",
+        "Supported sources are: google-play, f-droid, apk-pure, samsung-galaxy-store"
+        " (and huawei-app-gallery if enabled in installed apkeep, or registered GrapkAdapter sources).",
+        hint="Specify --source google-play, --source f-droid, --source apk-pure, or --source samsung-galaxy-store.",
     )
 
 
@@ -63,9 +83,11 @@ def route_request(
     explicit_source: Optional[str] = None,
     configured_source: Optional[str] = None,
     supported_apkeep_sources: Iterable[str] = DEFAULT_APKEEP_SOURCES,
+    supported_grapk_sources: Optional[Iterable[str]] = None,
+    grapk_engine: Optional[GrapkAdapter] = None,
     allow_apkeep_google_play_fallback: bool = False,
 ) -> RoutingDecision:
-    """Deterministically route a resolved request to goopdl or apkeep.
+    """Deterministically route a resolved request to goopdl, apkeep, or custom GrapkAdapter.
 
     Priority:
     1. Explicit source provided by the user (--source).
@@ -73,9 +95,18 @@ def route_request(
     3. Explicit source configuration in the current request.
     4. Default to Google Play for package ID or application name only.
     """
+    custom_adapter = grapk_engine or DEFAULT_GRAPK_ADAPTER
+    grapk_sources = set(
+        supported_grapk_sources
+        if supported_grapk_sources is not None
+        else custom_adapter.supported_sources()
+    )
+    extra_aliases = custom_adapter.source_aliases()
+    custom_display_names = custom_adapter.display_names()
+
     apkeep_sources = set(supported_apkeep_sources)
-    canonical_explicit = normalize_source(explicit_source)
-    canonical_config = normalize_source(configured_source)
+    canonical_explicit = normalize_source(explicit_source, extra_aliases=extra_aliases)
+    canonical_config = normalize_source(configured_source, extra_aliases=extra_aliases)
 
     if canonical_explicit:
         source_id = canonical_explicit
@@ -83,8 +114,8 @@ def route_request(
     elif resolved.unsupported_source_name:
         raise GrapkRoutingError(
             f"Unsupported repository: {resolved.unsupported_source_name}. "
-            "Grapk only supports Google Play, F-Droid, APKPure, and verified apkeep sources.",
-            hint="Use a Google Play, F-Droid, or APKPure package ID or URL.",
+            "Grapk only supports Google Play, F-Droid, APKPure, Samsung Galaxy Store, and verified apkeep/custom sources.",
+            hint="Use a Google Play, F-Droid, APKPure, or Samsung Galaxy Store package ID or URL.",
         )
     elif resolved.detected_source:
         source_id = resolved.detected_source
@@ -114,6 +145,18 @@ def route_request(
             source_id=SOURCE_GOOGLE_PLAY,
             source_name=SOURCE_DISPLAY_NAMES[SOURCE_GOOGLE_PLAY],
             engine=ENGINE_GOOPDL,
+            reason=reason,
+            apkeep_source_arg=None,
+            fallback_mode=False,
+        )
+
+    if source_id in grapk_sources:
+        return RoutingDecision(
+            source_id=source_id,
+            source_name=custom_display_names.get(
+                source_id, SOURCE_DISPLAY_NAMES.get(source_id, source_id)
+            ),
+            engine=ENGINE_GRAPK,
             reason=reason,
             apkeep_source_arg=None,
             fallback_mode=False,

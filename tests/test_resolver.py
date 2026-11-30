@@ -10,6 +10,7 @@ from grapk_lib.models import (
     SOURCE_APK_PURE,
     SOURCE_F_DROID,
     SOURCE_GOOGLE_PLAY,
+    SOURCE_SAMSUNG,
 )
 from grapk_lib.resolver import resolve_input
 
@@ -30,6 +31,15 @@ class TestResolver(unittest.TestCase):
         res = resolve_input("https://apkpure.com/vlc-for-android/org.videolan.vlc")
         self.assertEqual(res.package_id, "org.videolan.vlc")
         self.assertEqual(res.detected_source, SOURCE_APK_PURE)
+
+    def test_samsung_galaxy_store_urls(self) -> None:
+        res1 = resolve_input("https://galaxystore.samsung.com/detail/com.sec.android.app.sbrowser")
+        self.assertEqual(res1.package_id, "com.sec.android.app.sbrowser")
+        self.assertEqual(res1.detected_source, SOURCE_SAMSUNG)
+
+        res2 = resolve_input("https://apps.samsung.com/appquery/appDetail.as?appId=com.samsung.android.app.notes")
+        self.assertEqual(res2.package_id, "com.samsung.android.app.notes")
+        self.assertEqual(res2.detected_source, SOURCE_SAMSUNG)
 
     def test_unsupported_store_url(self) -> None:
         res = resolve_input("https://www.apkmirror.com/apk/whatsapp-inc/whatsapp/")

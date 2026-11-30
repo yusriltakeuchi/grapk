@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from .engines.apkeep import ApkeepAdapter
 from .engines.goopdl import GoopdlAdapter
+from .engines.grapk import GrapkAdapter
 from .manifest import write_grapk_manifest
 from .models import (
     ArtifactRecord,
@@ -19,6 +20,7 @@ from .models import (
     DownloadResult,
     ENGINE_APKEEP,
     ENGINE_GOOPDL,
+    ENGINE_GRAPK,
     GrapkError,
     GrapkSecurityError,
     GrapkTransientError,
@@ -85,6 +87,7 @@ class DownloadManager:
         *,
         goopdl: Optional[GoopdlAdapter] = None,
         apkeep: Optional[ApkeepAdapter] = None,
+        grapk_engine: Optional[GrapkAdapter] = None,
         runner: SubprocessRunner = run_subprocess,
         retry_sleep_seconds: float = 1.5,
         auto_install: bool = False,
@@ -102,6 +105,7 @@ class DownloadManager:
             prefer_managed=prefer_managed,
             allow_brew_fallback=allow_brew_fallback,
         )
+        self.grapk = grapk_engine or GrapkAdapter()
         self.runner = runner
         self.retry_sleep_seconds = retry_sleep_seconds
         self.auto_install = auto_install
@@ -148,14 +152,22 @@ class DownloadManager:
         profile: Optional[str] = None,
         allow_apkeep_google_play_fallback: bool = False,
         apkeep_ini: Optional[Path] = None,
+        device_model: Optional[str] = None,
+        sdk: Optional[str] = None,
+        csc: Optional[str] = None,
     ) -> DownloadResult:
         """Execute a complete single-application download workflow."""
         packaging_mode = validate_packaging_mode(packaging)
-        resolved = resolve_input(target, explicit_version=version)
+        resolved = resolve_input(
+            target,
+            explicit_version=version,
+            grapk_engine=self.grapk,
+        )
         routing = route_request(
             resolved,
             explicit_source=explicit_source,
             supported_apkeep_sources=self._supported_apkeep_sources(),
+            grapk_engine=self.grapk,
             allow_apkeep_google_play_fallback=allow_apkeep_google_play_fallback,
         )
 
@@ -204,6 +216,23 @@ class DownloadManager:
                     version_code = info_data.get("version_code") or version_code
             except GrapkError:
                 pass
+        elif routing.engine == ENGINE_GRAPK:
+            try:
+                info_data = self.grapk.info(
+                    resolved.package_id,
+                    source=routing.source_id,
+                    arch=eff_arch,
+                    country=country,
+                    device_model=device_model,
+                    sdk=sdk,
+                    csc=csc,
+                )
+                app_name = info_data.get("name") or app_name
+                if not resolved.version:
+                    version_name = info_data.get("version_name") or version_name
+                    version_code = info_data.get("version_code") or version_code
+            except GrapkError:
+                pass
 
         folder_label = (
             resolved.version
@@ -244,6 +273,23 @@ class DownloadManager:
                 warnings.append(
                     "goopdl fast-download mode does not write --integrity-manifest; local SHA-256 verification still ran."
                 )
+        elif routing.engine == ENGINE_GRAPK:
+            engine_meta = self._run_with_transient_retry(
+                lambda: self.grapk.download(
+                    resolved.package_id,
+                    source=routing.source_id,
+                    output_dir=download_dir,
+                    version=resolved.version,
+                    arch=eff_arch,
+                    country=country,
+                    device_model=device_model,
+                    sdk=sdk,
+                    csc=csc,
+                )
+            )
+            app_name = engine_meta.get("application_name") or app_name
+            version_name = engine_meta.get("version_name") or version_name
+            version_code = engine_meta.get("version_code") or version_code
         else:
             apkeep_arch = eff_arch if (arch is not None or routing.source_id != SOURCE_GOOGLE_PLAY) else None
             engine_meta = self._run_with_transient_retry(

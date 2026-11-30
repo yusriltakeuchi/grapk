@@ -4,7 +4,7 @@
 
 # Grapk: Universal APK Grabber
 
-### One AI skill for Android APKs across Google Play, F-Droid, and APKPure.
+### One AI skill for Android APKs across Google Play, F-Droid, APKPure, and Samsung Galaxy Store.
 
 **Ask for any app. Grapk routes to the right engine, verifies the files, and packages them cleanly.**
 
@@ -25,7 +25,7 @@
 
 Need an Android APK without juggling different tools, store flags, or split-APK files? Invoke `/grapk` or ask your agent in plain words.
 
-Grapk sits on top of two native download engines — **[goopdl](https://villoh.github.io/goopdl/)** for Google Play and **[apkeep](https://github.com/EFForg/apkeep)** for F-Droid, APKPure, and supported alternative stores. It detects the source deterministically, lets you choose how split APKs are packaged before downloading, checks SHA-256 and store digests, and saves everything neatly outside the skill folder.
+Grapk sits on top of two native download engines — **[goopdl](https://villoh.github.io/goopdl/)** for Google Play and **[apkeep](https://github.com/EFForg/apkeep)** for F-Droid, APKPure, and Huawei AppGallery — plus a built-in extensible custom engine (**`GrapkAdapter`**) starting with **Samsung Galaxy Store**. It detects the source deterministically, lets you choose how split APKs are packaged before downloading, checks SHA-256 and store digests, and saves everything neatly outside the skill folder.
 
 The skill itself uses only the Python 3.9+ standard library. When `goopdl`, `apkeep`, or `APKEditor` is missing, Grapk automatically detects your PC's OS/architecture and installs **version-locked, SHA-256-verified** builds (`goopdl 2.0.4`, `apkeep 1.0.0`, `APKEditor 1.4.9`) into `~/.grapk/tools/` (pass `--no-auto-install` to disable), and never silently switches to untrusted APK mirrors.
 
@@ -125,14 +125,17 @@ Grapk never lets an AI guess which downloader to run. Routing follows a strict o
   <img src="docs/brand/routing-overview.svg" alt="Grapk deterministic engine routing and verification flow" width="860" />
 </div>
 
-| Source | Engine | Notes |
-|---|---|---|
-| Google Play *(default)* | `goopdl` | Search, metadata, rollout check, split APKs, `--integrity-manifest` |
-| F-Droid | `apkeep` (`-d f-droid`) | Official catalog search + index signature verification |
-| APKPure | `apkeep` (`-d apk-pure`) | Blocked unless user confirms EFF malware warning (`--acknowledge-apkpure-risk`) |
-| Other `apkeep` sources | `apkeep` (`-d <id>`) | Verified dynamically from `apkeep --help` (e.g. `huawei-app-gallery`) |
+## Supported Store Sources
 
-Unsupported stores (APKMirror, Uptodown, Aptoide) are rejected explicitly.
+| Store Source | `--source` ID | Engine | Search | Version History | Verification & Guards | Notes |
+|---|---|---|---|---|---|---|
+| **Google Play** *(default)* | `google-play` | `goopdl` (`2.0.4`) | Yes | Current rollout (`latest`) + exact code | Base + split SHA-256 via `--integrity-manifest` | Supports split APKs, OBB/extras, Android TV |
+| **F-Droid** | `f-droid` | `apkeep` (`-d f-droid`) | Yes | Yes | F-Droid index signature verification | Official open-source catalog |
+| **APKPure** | `apk-pure` | `apkeep` (`-d apk-pure`) | No | Yes | Local SHA-256 only; requires `--acknowledge-apkpure-risk` | Blocked unless user confirms EFF malware warning |
+| **Huawei AppGallery** | `huawei-app-gallery` | `apkeep` (`-d huawei-app-gallery`) | No | Source-dependent | Local SHA-256 only | Available when advertised by installed `apkeep` (`1.0.0`) |
+| **Samsung Galaxy Store** | `samsung-galaxy-store` | `grapk` (`GrapkAdapter`) | No | Latest stub for profile | `contentSize` check + local SHA-256 / `apksigner` | Samsung & stub-approved apps — see [Samsung Galaxy Store Guide](docs/samsung-galaxy-store.md) |
+
+Unsupported stores (APKMirror, Uptodown, Aptoide, APKCombo) are rejected explicitly. See [Supported Sources](skills/grapk/references/supported-sources.md) for the full capability matrix and [Samsung Galaxy Store Guide](docs/samsung-galaxy-store.md) for the 38 live-verified Samsung packages and device profile flags.
 
 ## Split packaging
 
@@ -178,6 +181,7 @@ No. Local SHA-256 only confirms the file did not corrupt after download. Google 
 
 ## Documentation
 
+- [Samsung Galaxy Store Guide](docs/samsung-galaxy-store.md): supported Samsung apps list, stub limits, and `--device-model` / `--sdk` / `--csc` flags.
 - [Usage Examples](docs/examples.md): common commands for Google Play, F-Droid, APKPure, Android TV, and bulk queues.
 - [Architecture](docs/architecture.md): modules, data flow, and safety boundaries.
 - [Engine Reference](skills/grapk/references/engine-reference.md): `goopdl` and `apkeep` flags and exit codes.

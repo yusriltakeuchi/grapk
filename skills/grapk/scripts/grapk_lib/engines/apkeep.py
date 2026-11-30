@@ -126,7 +126,10 @@ class ApkeepAdapter:
         exe = self.detect_binary()
         if not exe:
             return DEFAULT_APKEEP_SOURCES
-        res = self._runner([exe, "--help"], timeout=15)
+        try:
+            res = self._runner([exe, "--help"], timeout=15)
+        except OSError:
+            return DEFAULT_APKEEP_SOURCES
         if res.returncode != 0:
             return DEFAULT_APKEEP_SOURCES
         match = _POSSIBLE_VALUES_RE.search(res.stdout + "\n" + res.stderr)

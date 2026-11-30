@@ -74,3 +74,15 @@ Verified against `apkeep 1.0.0` ([EFForg/apkeep](https://github.com/EFForg/apkee
 | `x86` | `x86` |
 | `x86_64` | `x86_64` |
 | `tv` | Not supported by `apkeep` (rejected cleanly) |
+
+---
+
+## 3. Custom Extensible Engine: `GrapkAdapter` (`engines/grapk.py`)
+
+`GrapkAdapter` hosts built-in Python stdlib store providers and allows adding new custom repositories by implementing `GrapkSourceProvider` and calling `register_provider()`.
+
+### Built-in Provider: `SamsungGalaxyStoreProvider` (`samsung-galaxy-store`)
+- Queries Samsung's official `https://vas.samsungapps.com/stub/stubDownload.as` XML stub endpoint (pure Python `urllib.request` + `xml.etree.ElementTree`, zero external binaries).
+- **Defaults & Overrides**: `model=SM-S928B` (`--device-model` / `GRAPK_SAMSUNG_MODEL`), `sdk=34` (`--sdk` / `GRAPK_SAMSUNG_SDK`), `csc=DBT` (`--csc` / `GRAPK_SAMSUNG_CSC` or mapped from `--country`).
+- **ABI Mapping**: `arm64`/`x86_64` -> `abiType=64`, `armv7`/`x86` -> `abiType=32` (`tv` rejected cleanly).
+- **Verification**: Enforces exact byte-length match against Samsung's `<contentSize>`, computes local SHA-256, and runs optional `aapt2`/`apksigner` inspection.

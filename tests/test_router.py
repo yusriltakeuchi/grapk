@@ -8,11 +8,13 @@ import _load  # noqa: F401
 from grapk_lib.models import (
     ENGINE_APKEEP,
     ENGINE_GOOPDL,
+    ENGINE_GRAPK,
     GrapkRoutingError,
     SOURCE_APK_PURE,
     SOURCE_F_DROID,
     SOURCE_GOOGLE_PLAY,
     SOURCE_HUAWEI,
+    SOURCE_SAMSUNG,
 )
 from grapk_lib.resolver import resolve_input
 from grapk_lib.router import route_request
@@ -86,6 +88,16 @@ class TestRouter(unittest.TestCase):
         dec_fb = route_request(res, allow_apkeep_google_play_fallback=True)
         self.assertEqual(dec_fb.engine, ENGINE_APKEEP)
         self.assertTrue(dec_fb.fallback_mode)
+
+    def test_samsung_routes_to_grapk_adapter(self) -> None:
+        res = resolve_input("https://galaxystore.samsung.com/detail/com.sec.android.app.sbrowser")
+        dec = route_request(res)
+        self.assertEqual(dec.source_id, SOURCE_SAMSUNG)
+        self.assertEqual(dec.engine, ENGINE_GRAPK)
+
+        dec_alias = route_request(resolve_input("com.sec.android.app.sbrowser"), explicit_source="samsung")
+        self.assertEqual(dec_alias.source_id, SOURCE_SAMSUNG)
+        self.assertEqual(dec_alias.engine, ENGINE_GRAPK)
 
 
 if __name__ == "__main__":

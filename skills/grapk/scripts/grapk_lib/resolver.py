@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import re
+from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
+from .engines.grapk import DEFAULT_GRAPK_ADAPTER, GrapkAdapter
 from .models import (
     GrapkValidationError,
     ResolvedInput,
@@ -23,7 +25,6 @@ _UNSUPPORTED_STORE_DOMAINS = {
     "aptoide.com": "Aptoide",
     "en.aptoide.com": "Aptoide",
     "apkcombo.com": "APKCombo",
-    "galaxystore.samsung.com": "Samsung Galaxy Store",
 }
 
 _PKG_VERSION_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)@([^\s@]+)$")
@@ -36,7 +37,12 @@ def _extract_pkg_from_segments(segments: list[str]) -> str | None:
     return None
 
 
-def resolve_input(raw_target: str, *, explicit_version: str | None = None) -> ResolvedInput:
+def resolve_input(
+    raw_target: str,
+    *,
+    explicit_version: str | None = None,
+    grapk_engine: Optional[GrapkAdapter] = None,
+) -> ResolvedInput:
     """Resolve a URL, package ID, pkg@version spec, or search query."""
     target = (raw_target or "").strip()
     if not target:
@@ -47,7 +53,7 @@ def resolve_input(raw_target: str, *, explicit_version: str | None = None) -> Re
     parsed_version = validate_version(explicit_version) if explicit_version else None
 
     if target.startswith(("http://", "https://")):
-        return _resolve_url(target, parsed_version)
+        return _resolve_url(target, parsed_version, grapk_engine=grapk_engine)
 
     pkg_ver_match = _PKG_VERSION_RE.match(target)
     if pkg_ver_match:
@@ -87,11 +93,30 @@ def resolve_input(raw_target: str, *, explicit_version: str | None = None) -> Re
     )
 
 
-def _resolve_url(url: str, parsed_version: str | None) -> ResolvedInput:
+def _resolve_url(
+    url: str,
+    parsed_version: str | None,
+    *,
+    grapk_engine: Optional[GrapkAdapter] = None,
+) -> ResolvedInput:
     parsed = urlparse(url)
     host = (parsed.netloc or "").lower().split(":")[0]
     path_parts = [p for p in parsed.path.split("/") if p]
     qs = parse_qs(parsed.query)
+
+    adapter = grapk_engine or DEFAULT_GRAPK_ADAPTER
+    custom_match = adapter.match_url(url)
+    if custom_match is not None:
+        custom_source, custom_pkg = custom_match
+        return ResolvedInput(
+            raw=url,
+            package_id=validate_package_id(custom_pkg) if custom_pkg else None,
+            query=None,
+            version=parsed_version,
+            detected_source=custom_source,
+            source_url=url,
+            is_query=custom_pkg is None,
+        )
 
     if host in ("play.google.com", "market.android.com"):
         pkg_list = qs.get("id", [])

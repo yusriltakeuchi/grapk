@@ -1,7 +1,7 @@
 {
   "name": "grapk",
   "description": "Universal APK Grabber & Download Orchestrator. Discovers, retrieves, verifies, and organizes Android APKs from Google Play (via goopdl) and F-Droid / APKPure / supported repositories (via apkeep) with deterministic engine routing.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": {
     "name": "@yusriltakeuchi"
   },

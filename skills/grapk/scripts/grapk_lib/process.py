@@ -12,6 +12,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Sequence, Tuple
 
+from . import __version__
 from .models import (
     DEFAULT_ARCH,
     GrapkSecurityError,
@@ -269,7 +270,7 @@ def fetch_json(url: str, *, timeout: int = 15) -> Any:
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "Grapk/0.1.0 (+https://github.com/grapk/grapk)",
+            "User-Agent": f"Grapk/{__version__} (+https://github.com/yusriltakeuchi/grapk)",
             "Accept": "application/json",
         },
     )

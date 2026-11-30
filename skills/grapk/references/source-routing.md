@@ -4,13 +4,14 @@ Grapk never lets an LLM guess or arbitrarily pick a download backend. Routing is
 
 ## Resolution Priority
 
-1. **Explicit `--source` flag** (`google-play`, `f-droid`, `apk-pure`, or verified `apkeep` source ID).
+1. **Explicit `--source` flag** (`google-play`, `f-droid`, `apk-pure`, `samsung-galaxy-store`, verified `apkeep` source ID, or registered `GrapkAdapter` source).
 2. **Marketplace URL**:
    - `play.google.com` / `market.android.com` -> `google-play` (`goopdl`)
    - `f-droid.org` -> `f-droid` (`apkeep -d f-droid`)
    - `apkpure.com` -> `apk-pure` (`apkeep -d apk-pure`)
    - `appgallery.huawei.com` -> `huawei-app-gallery` (`apkeep -d huawei-app-gallery` if supported by local `apkeep`)
-   - Known unsupported URLs (`apkmirror.com`, `uptodown.com`, `aptoide.com`, `apkcombo.com`, `galaxystore.samsung.com`) -> explicit `GrapkRoutingError`
+   - `galaxystore.samsung.com` / `apps.samsung.com` -> `samsung-galaxy-store` (`GrapkAdapter`)
+   - Known unsupported URLs (`apkmirror.com`, `uptodown.com`, `aptoide.com`, `apkcombo.com`) -> explicit `GrapkRoutingError`
 3. **Explicit request configuration** (when provided programmatically).
 4. **Default**: Package ID alone (`com.spotify.music`) or app name (`Spotify`) -> `google-play` (`goopdl`).
 
@@ -21,7 +22,9 @@ Grapk never lets an LLM guess or arbitrarily pick a download backend. Routing is
 | Google Play / Play Store / default | `google-play` | `goopdl` | Never silently routed to `apkeep` |
 | F-Droid | `f-droid` | `apkeep` | Always passes `-d f-droid`; keeps signature verification |
 | APKPure | `apk-pure` | `apkeep` | Always passes `-d apk-pure`; download requires `--acknowledge-apkpure-risk` |
+| Samsung Galaxy Store / `samsung` | `samsung-galaxy-store` | `grapk` | Built-in `GrapkAdapter` stub endpoint; validates `contentSize` |
 | Other `apkeep` source | Verified ID | `apkeep` | Must appear in `apkeep --help` `[possible values: ...]` |
+| Other custom `GrapkAdapter` source | Provider ID | `grapk` | Registered in `GrapkAdapter` (`engines/grapk.py`) |
 | Unknown / unsupported | None | None | Rejected honestly without fallback |
 
 ## No Silent Fallback Policy

@@ -79,14 +79,15 @@ python3 <skill-dir>/scripts/grapk.py install --json
 
 Grapk resolves sources in strict priority order:
 
-1. Explicit `--source` provided by the user (`google-play`, `f-droid`, `apk-pure`, or another verified `apkeep` source).
-2. Recognizable store URL (`play.google.com`, `f-droid.org`, `apkpure.com`, `appgallery.huawei.com`).
+1. Explicit `--source` provided by the user (`google-play`, `f-droid`, `apk-pure`, `samsung-galaxy-store`, another verified `apkeep` source, or a registered `GrapkAdapter` custom source).
+2. Recognizable store URL (`play.google.com`, `f-droid.org`, `apkpure.com`, `appgallery.huawei.com`, `galaxystore.samsung.com`, `apps.samsung.com`).
 3. Explicit source configuration in the current request.
 4. Default to **Google Play** (`goopdl`) when only an app name or package ID is given.
 
 **Hard routing rules:**
 - Google Play always routes to `goopdl`. Never silently fall back to `apkeep` for Google Play.
-- Non-Google Play sources (`f-droid`, `apk-pure`, etc.) always route to `apkeep` with an explicit `-d <source>`.
+- Registered custom providers (such as `samsung-galaxy-store`) route to `GrapkAdapter` (`engine: grapk`).
+- `apkeep` sources (`f-droid`, `apk-pure`, `huawei-app-gallery`) always route to `apkeep` with an explicit `-d <source>`.
 - If a source fails, **never** silently switch to another source (e.g., never fall back from Google Play to APKPure).
 - Reject unsupported repositories (e.g., APKMirror, Uptodown, Aptoide) honestly.
 

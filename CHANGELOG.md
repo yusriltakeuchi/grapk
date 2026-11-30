@@ -2,6 +2,18 @@
 
 All notable changes to **Grapk** will be documented in this file.
 
+## [0.2.0] - 2026-11-30
+
+### Added
+- **Version-locked cross-platform auto-installer** (`installer.py`, `grapk.py install`, `grapk.py doctor --install`): detects host OS and CPU architecture and installs SHA-256-verified locked versions of `goopdl` (`2.0.4`), `apkeep` (`1.0.0`), `APKEditor` (`1.4.9`), and `pyfiglet` (`1.0.4`) into `~/.grapk/tools/` outside the skill directory.
+- **PyFiglet welcome banner** (`banner.py`, `grapk.py banner`, `SKILL.md` Step 0): renders the `Grapk` ASCII header along with version, author (`@yusriltakeuchi`), and repository URL (`https://github.com/yusriltakeuchi/grapk`) on agent invocations and human-readable CLI output (`--no-banner` to suppress).
+- **Extensible custom `GrapkAdapter` engine** (`engines/grapk.py`) with pluggable `GrapkSourceProvider` registration (`register_provider()`), URL matching, and alias routing.
+- **Samsung Galaxy Store provider** (`samsung-galaxy-store`) inside `GrapkAdapter`: supports `galaxystore.samsung.com` and `apps.samsung.com` URLs, `--device-model` / `--sdk` / `--csc` / `--country` overrides, and `contentSize` verification; documented in [docs/samsung-galaxy-store.md](docs/samsung-galaxy-store.md) with 38 live-verified Samsung packages.
+
+### Changed
+- Updated `README.md` with the unified Supported Store Sources table and Samsung Galaxy Store documentation link.
+- Updated `SKILL.md`, `source-routing.md`, `supported-sources.md`, and `engine-reference.md` for `GrapkAdapter`, `samsung-galaxy-store`, locked tool versions, and the mandatory PyFiglet welcome header.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added

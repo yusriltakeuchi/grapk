@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from . import __version__
 from .models import (
     GrapkDependencyError,
     GrapkExecutionError,
@@ -322,7 +323,7 @@ def download_release_file(url: str, dest: Path, *, timeout: int = 120) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(
         url,
-        headers={"User-Agent": "Grapk/0.1.0 (+https://github.com/yusriltakeuchi/grapk)"},
+        headers={"User-Agent": f"Grapk/{__version__} (+https://github.com/yusriltakeuchi/grapk)"},
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:

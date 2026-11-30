@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grapk"
-version = "0.1.0"
+version = "0.2.0"
 description = "Grapk — Universal APK Grabber & Download Orchestrator Agent Skill"
 readme = "README.md"
 license = "MIT"

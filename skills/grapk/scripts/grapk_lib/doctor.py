@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 from . import __author__, __repo_url__, __version__
 from .engines.apkeep import APKEEP_INSTALL_URL, ApkeepAdapter
 from .engines.goopdl import GOOPDL_INSTALL_URL, GoopdlAdapter
+from .engines.grapk import GrapkAdapter
 from .installer import (
     LOCKED_APKEDITOR_VERSION,
     LOCKED_APKEEP_VERSION,
@@ -51,6 +52,7 @@ def run_doctor(
     output_root: Optional[str] = None,
     goopdl: Optional[GoopdlAdapter] = None,
     apkeep: Optional[ApkeepAdapter] = None,
+    grapk_engine: Optional[GrapkAdapter] = None,
     runner: SubprocessRunner = run_subprocess,
     auto_install: bool = False,
     allow_brew_fallback: bool = False,
@@ -58,6 +60,7 @@ def run_doctor(
     """Collect real environment, engine, permission, and optional tool diagnostics."""
     goopdl_adapter = goopdl or GoopdlAdapter(runner=runner)
     apkeep_adapter = apkeep or ApkeepAdapter(runner=runner)
+    grapk_adapter = grapk_engine or GrapkAdapter()
 
     install_report: Optional[Dict[str, Any]] = None
     if auto_install:
@@ -328,6 +331,16 @@ def run_doctor(
             }
         )
 
+    grapk_sources = grapk_adapter.supported_sources()
+    checks.append(
+        {
+            "level": "OK",
+            "name": "Grapk custom adapter",
+            "detail": f"built-in (sources: {', '.join(grapk_sources) or 'none'})",
+            "action": None,
+        }
+    )
+
     auth = goopdl_adapter.auth_status()
     checks.append(
         {
@@ -360,6 +373,10 @@ def run_doctor(
                 "locked_version": LOCKED_APKEEP_VERSION,
                 "path": apkeep_bin,
                 "sources": list(apkeep_sources),
+            },
+            "grapk": {
+                "available": True,
+                "sources": list(grapk_sources),
             },
             "apkeditor": {
                 "available": bool(apkeditor_bin),

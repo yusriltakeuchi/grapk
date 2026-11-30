@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 import _load  # noqa: F401
+from grapk_lib import __version__
 from grapk_lib.cli import main
 from grapk_lib.engines.apkeep import ApkeepAdapter
 from grapk_lib.engines.goopdl import GoopdlAdapter
@@ -219,7 +220,7 @@ class TestCLI(unittest.TestCase):
             self.assertEqual(rc_json, 0)
             payload = json.loads(buf_json.getvalue())
             self.assertEqual(payload["command"], "banner")
-            self.assertEqual(payload["version"], "0.1.0")
+            self.assertEqual(payload["version"], __version__)
             self.assertEqual(payload["author"], "@yusriltakeuchi")
             self.assertEqual(payload["repo_url"], "https://github.com/yusriltakeuchi/grapk")
             self.assertIn("FIGLET_GRAPK_ART", payload["banner"])
@@ -232,6 +233,56 @@ class TestCLI(unittest.TestCase):
             self.assertIn("FIGLET_GRAPK_ART", out)
             self.assertIn("@yusriltakeuchi", out)
             self.assertIn("https://github.com/yusriltakeuchi/grapk", out)
+
+    def test_samsung_info_and_latest_via_grapk_adapter(self) -> None:
+        from grapk_lib.engines.grapk import GrapkAdapter, SamsungGalaxyStoreProvider
+
+        xml_ok = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            "<result>"
+            "<appId>com.sec.android.app.sbrowser</appId>"
+            "<resultCode>1</resultCode>"
+            "<resultMsg>Download URI Available</resultMsg>"
+            "<downloadURI><![CDATA[https://aka-dn.gw.samsungapps.com/test.apk]]></downloadURI>"
+            "<contentSize>1024</contentSize>"
+            "<versionCode>1310081502</versionCode>"
+            "<versionName>31.0.0.81</versionName>"
+            "<productId>000005046627</productId>"
+            "<productName><![CDATA[Samsung Browser]]></productName>"
+            "</result>"
+        )
+        def fake_runner(argv: list[str], **kwargs: object) -> ProcessOutput:
+            return ProcessOutput(argv, 0, "[possible values: apk-pure, f-droid]", "")
+
+        grapk_eng = GrapkAdapter(
+            providers=[SamsungGalaxyStoreProvider(text_fetcher=lambda u, t=20: xml_ok)]
+        )
+        buf_info = io.StringIO()
+        with redirect_stdout(buf_info):
+            rc_info = main(
+                ["info", "com.sec.android.app.sbrowser", "--source", "samsung", "--json"],
+                goopdl=GoopdlAdapter(binary="/usr/bin/goopdl", runner=fake_runner),
+                apkeep=ApkeepAdapter(binary="/usr/bin/apkeep", runner=fake_runner),
+                grapk_engine=grapk_eng,
+            )
+        self.assertEqual(rc_info, 0)
+        p_info = json.loads(buf_info.getvalue())
+        self.assertEqual(p_info["engine"], "grapk")
+        self.assertEqual(p_info["source"]["id"], "samsung-galaxy-store")
+        self.assertEqual(p_info["info"]["name"], "Samsung Browser")
+
+        buf_latest = io.StringIO()
+        with redirect_stdout(buf_latest):
+            rc_latest = main(
+                ["latest", "https://galaxystore.samsung.com/detail/com.sec.android.app.sbrowser", "--json"],
+                goopdl=GoopdlAdapter(binary="/usr/bin/goopdl", runner=fake_runner),
+                apkeep=ApkeepAdapter(binary="/usr/bin/apkeep", runner=fake_runner),
+                grapk_engine=grapk_eng,
+            )
+        self.assertEqual(rc_latest, 0)
+        p_latest = json.loads(buf_latest.getvalue())
+        self.assertEqual(p_latest["engine"], "grapk")
+        self.assertEqual(p_latest["latest_version_code"], "1310081502")
 
 
 if __name__ == "__main__":

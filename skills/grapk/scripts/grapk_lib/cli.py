@@ -14,10 +14,12 @@ from .doctor import run_doctor
 from .download_manager import DownloadManager
 from .engines.apkeep import ApkeepAdapter
 from .engines.goopdl import GoopdlAdapter
+from .engines.grapk import GrapkAdapter
 from .installer import auto_install_enabled, install_tools, prefer_managed_tools
 from .models import (
     DEFAULT_PACKAGING_MODE,
     ENGINE_GOOPDL,
+    ENGINE_GRAPK,
     GrapkError,
     GrapkValidationError,
     PACKAGING_MODES,
@@ -134,6 +136,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_info.add_argument("--country", "-c", help="2-letter region country code.")
     p_info.add_argument("--proxy", "-p", help="Proxy URL (goopdl).")
     p_info.add_argument("--profile", help="Device profile key/name (goopdl).")
+    _add_custom_source_flags(p_info)
     _add_runtime_flags(p_info)
     p_info.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
@@ -146,6 +149,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_latest.add_argument("--country", "-c", help="2-letter region country code.")
     p_latest.add_argument("--proxy", "-p", help="Proxy URL (goopdl).")
     p_latest.add_argument("--profile", help="Device profile key/name (goopdl).")
+    _add_custom_source_flags(p_latest)
     _add_runtime_flags(p_latest)
     p_latest.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
@@ -154,6 +158,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_vers.add_argument("target", help="Package ID or marketplace URL.")
     p_vers.add_argument("--source", "-s", help="Explicit source override.")
     p_vers.add_argument("--arch", "-a", help="Target Android architecture filter.")
+    p_vers.add_argument("--country", "-c", help="2-letter region country code.")
+    _add_custom_source_flags(p_vers)
     _add_runtime_flags(p_vers)
     p_vers.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
@@ -184,6 +190,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_bulk.add_argument("--concurrency", type=int, default=2, help="Max concurrent downloads (1-3).")
 
     return parser
+
+
+def _add_custom_source_flags(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "--device-model",
+        help="Samsung device model for Galaxy Store (e.g. SM-S928B).",
+    )
+    p.add_argument(
+        "--sdk",
+        help="Android SDK API level for Galaxy Store (e.g. 34).",
+    )
+    p.add_argument(
+        "--csc",
+        help="Samsung region CSC code for Galaxy Store (e.g. DBT, XID, XAA).",
+    )
 
 
 def _add_runtime_flags(p: argparse.ArgumentParser) -> None:
@@ -248,6 +269,7 @@ def _add_download_flags(p: argparse.ArgumentParser, *, include_version: bool = T
         help="Explicit opt-in to route Google Play through apkeep (disabled by default).",
     )
     p.add_argument("--apkeep-ini", help="Optional apkeep.ini credential file path for explicit fallback.")
+    _add_custom_source_flags(p)
     p.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
 
@@ -266,12 +288,15 @@ def _handle_command(
     *,
     goopdl: Optional[GoopdlAdapter] = None,
     apkeep: Optional[ApkeepAdapter] = None,
+    grapk_engine: Optional[GrapkAdapter] = None,
     manager: Optional[DownloadManager] = None,
 ) -> int:
     eff_auto_install = auto_install_enabled(False if getattr(args, "no_auto_install", False) else None)
     eff_prefer_managed = prefer_managed_tools(True if getattr(args, "prefer_managed", False) else None)
     eff_allow_brew = bool(getattr(args, "allow_brew_fallback", False))
-    injected_mocks = goopdl is not None or apkeep is not None or manager is not None
+    injected_mocks = (
+        goopdl is not None or apkeep is not None or grapk_engine is not None or manager is not None
+    )
 
     if args.command == "banner":
         banner_data = render_banner(
@@ -320,9 +345,11 @@ def _handle_command(
         prefer_managed=eff_prefer_managed,
         allow_brew_fallback=eff_allow_brew,
     )
+    grapk_adapter = grapk_engine or GrapkAdapter()
     dl_manager = manager or DownloadManager(
         goopdl=goopdl_adapter,
         apkeep=apkeep_adapter,
+        grapk_engine=grapk_adapter,
         auto_install=eff_auto_install,
         prefer_managed=eff_prefer_managed,
         allow_brew_fallback=eff_allow_brew,
@@ -333,6 +360,7 @@ def _handle_command(
             output_root=args.output,
             goopdl=goopdl_adapter,
             apkeep=apkeep_adapter,
+            grapk_engine=grapk_adapter,
             auto_install=bool(args.install),
             allow_brew_fallback=eff_allow_brew,
         )
@@ -343,11 +371,12 @@ def _handle_command(
         return 0 if report["healthy"] else 1
 
     if args.command == "search":
-        resolved = resolve_input(args.query)
+        resolved = resolve_input(args.query, grapk_engine=grapk_adapter)
         routing = route_request(
             resolved,
             explicit_source=args.source,
             supported_apkeep_sources=apkeep_adapter.discover_sources(),
+            grapk_engine=grapk_adapter,
         )
         if routing.engine == ENGINE_GOOPDL:
             results = goopdl_adapter.search(
@@ -369,11 +398,18 @@ def _handle_command(
                 "results": results,
             }
         else:
-            search_res = apkeep_adapter.search(
-                args.query,
-                source=routing.apkeep_source_arg or routing.source_id,
-                limit=args.limit,
-            )
+            if routing.engine == ENGINE_GRAPK:
+                search_res = grapk_adapter.search(
+                    args.query,
+                    source=routing.source_id,
+                    limit=args.limit,
+                )
+            else:
+                search_res = apkeep_adapter.search(
+                    args.query,
+                    source=routing.apkeep_source_arg or routing.source_id,
+                    limit=args.limit,
+                )
             payload = {
                 "tool": "Grapk",
                 "command": "search",
@@ -395,11 +431,12 @@ def _handle_command(
         return 0
 
     if args.command == "info":
-        resolved = resolve_input(args.target)
+        resolved = resolve_input(args.target, grapk_engine=grapk_adapter)
         routing = route_request(
             resolved,
             explicit_source=args.source,
             supported_apkeep_sources=apkeep_adapter.discover_sources(),
+            grapk_engine=grapk_adapter,
         )
         if not resolved.package_id:
             raise GrapkValidationError(
@@ -412,6 +449,16 @@ def _handle_command(
                 country=args.country,
                 proxy=args.proxy,
                 profile=args.profile,
+            )
+        elif routing.engine == ENGINE_GRAPK:
+            info = grapk_adapter.info(
+                resolved.package_id,
+                source=routing.source_id,
+                arch=args.arch,
+                country=args.country,
+                device_model=args.device_model,
+                sdk=args.sdk,
+                csc=args.csc,
             )
         else:
             info = apkeep_adapter.info(
@@ -434,11 +481,12 @@ def _handle_command(
         return 0
 
     if args.command == "latest":
-        resolved = resolve_input(args.target)
+        resolved = resolve_input(args.target, grapk_engine=grapk_adapter)
         routing = route_request(
             resolved,
             explicit_source=args.source,
             supported_apkeep_sources=apkeep_adapter.discover_sources(),
+            grapk_engine=grapk_adapter,
         )
         if not resolved.package_id:
             raise GrapkValidationError(f"latest requires a package ID or store URL, got {args.target!r}.")
@@ -451,6 +499,24 @@ def _handle_command(
                 proxy=args.proxy,
                 profile=args.profile,
             )
+        elif routing.engine == ENGINE_GRAPK:
+            versions = grapk_adapter.list_versions(
+                resolved.package_id,
+                source=routing.source_id,
+                arch=args.arch,
+                country=args.country,
+                device_model=args.device_model,
+                sdk=args.sdk,
+                csc=args.csc,
+            )
+            top = versions[0] if versions else {}
+            latest_data = {
+                "package_id": resolved.package_id,
+                "latest_version_name": top.get("version_name"),
+                "latest_version_code": top.get("version_code"),
+                "versions_count": len(versions),
+                "discovery_method": f"grapk custom adapter ({routing.source_id})",
+            }
         else:
             versions = apkeep_adapter.list_versions(
                 resolved.package_id,
@@ -482,11 +548,12 @@ def _handle_command(
         return 0
 
     if args.command == "versions":
-        resolved = resolve_input(args.target)
+        resolved = resolve_input(args.target, grapk_engine=grapk_adapter)
         routing = route_request(
             resolved,
             explicit_source=args.source,
             supported_apkeep_sources=apkeep_adapter.discover_sources(),
+            grapk_engine=grapk_adapter,
         )
         if not resolved.package_id:
             raise GrapkValidationError(f"versions requires a package ID or store URL, got {args.target!r}.")
@@ -506,6 +573,25 @@ def _handle_command(
                 },
                 "available_splits": splits,
                 "limitation": "Google Play does not expose a historical version catalog; pass a known version code to download or run `latest` to probe regional rollout.",
+            }
+        elif routing.engine == ENGINE_GRAPK:
+            versions = grapk_adapter.list_versions(
+                resolved.package_id,
+                source=routing.source_id,
+                arch=args.arch,
+                country=args.country,
+                device_model=args.device_model,
+                sdk=args.sdk,
+                csc=args.csc,
+            )
+            payload = {
+                "tool": "Grapk",
+                "command": "versions",
+                "status": "ok",
+                "source": {"id": routing.source_id, "name": routing.source_name},
+                "engine": routing.engine,
+                "package_id": resolved.package_id,
+                "versions": versions,
             }
         else:
             versions = apkeep_adapter.list_versions(
@@ -598,6 +684,9 @@ def _handle_command(
             profile=args.profile,
             allow_apkeep_google_play_fallback=args.allow_apkeep_google_play_fallback,
             apkeep_ini=Path(args.apkeep_ini).expanduser() if args.apkeep_ini else None,
+            device_model=args.device_model,
+            sdk=args.sdk,
+            csc=args.csc,
         )
         if args.json:
             emit_json({"tool": "Grapk", "command": "download", "status": "ok", **download_result_to_dict(res)})
@@ -635,6 +724,9 @@ def _handle_command(
             profile=args.profile,
             allow_apkeep_google_play_fallback=args.allow_apkeep_google_play_fallback,
             apkeep_ini=Path(args.apkeep_ini).expanduser() if args.apkeep_ini else None,
+            device_model=args.device_model,
+            sdk=args.sdk,
+            csc=args.csc,
         )
         serialized_items = []
         for entry in summary["items"]:
@@ -682,6 +774,7 @@ def main(
     *,
     goopdl: Optional[GoopdlAdapter] = None,
     apkeep: Optional[ApkeepAdapter] = None,
+    grapk_engine: Optional[GrapkAdapter] = None,
     manager: Optional[DownloadManager] = None,
 ) -> int:
     """CLI main entry point returning an integer exit code."""
@@ -690,7 +783,13 @@ def main(
     want_json = bool(getattr(args, "json", False))
 
     try:
-        return _handle_command(args, goopdl=goopdl, apkeep=apkeep, manager=manager)
+        return _handle_command(
+            args,
+            goopdl=goopdl,
+            apkeep=apkeep,
+            grapk_engine=grapk_engine,
+            manager=manager,
+        )
     except GrapkError as exc:
         msg = redact_secrets(str(exc))
         hint = redact_secrets(exc.hint) if exc.hint else None
