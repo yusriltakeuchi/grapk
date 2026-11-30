@@ -15,11 +15,15 @@ from .download_manager import DownloadManager
 from .engines.apkeep import ApkeepAdapter
 from .engines.goopdl import GoopdlAdapter
 from .engines.grapk import GrapkAdapter
+from .engines.ipatool import IpatoolAdapter
 from .installer import auto_install_enabled, install_tools, prefer_managed_tools
 from .models import (
+    APPLE_PLATFORMS,
+    DEFAULT_APPLE_PLATFORM,
     DEFAULT_PACKAGING_MODE,
     ENGINE_GOOPDL,
     ENGINE_GRAPK,
+    ENGINE_IPATOOL,
     GrapkError,
     GrapkValidationError,
     PACKAGING_MODES,
@@ -27,6 +31,7 @@ from .models import (
 from .output import (
     download_result_to_dict,
     emit_json,
+    print_auth_human,
     print_banner_human,
     print_doctor_human,
     print_download_human,
@@ -77,7 +82,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_doc.add_argument(
         "--install",
         action="store_true",
-        help="Automatically install missing locked dependencies (goopdl, apkeep, APKEditor).",
+        help="Automatically install missing locked dependencies (goopdl, apkeep, APKEditor, ipatool).",
     )
     p_doc.add_argument(
         "--prefer-managed",
@@ -92,15 +97,42 @@ def build_parser() -> argparse.ArgumentParser:
     p_doc.add_argument("--no-banner", action="store_true", help="Suppress the PyFiglet header banner.")
     p_doc.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
+    # auth
+    p_auth = sub.add_parser("auth", help="Manage or inspect App Store (Apple ID) and Google Play authentication.")
+    auth_sub = p_auth.add_subparsers(dest="auth_action", required=True)
+
+    p_auth_status = auth_sub.add_parser("status", help="Inspect current authentication state without exposing secrets.")
+    p_auth_status.add_argument("--source", "-s", help="Filter to app-store or google-play.")
+    p_auth_status.add_argument("--keychain-passphrase", help="Optional passphrase for ipatool file keychain.")
+    _add_runtime_flags(p_auth_status)
+    p_auth_status.add_argument("--json", action="store_true", help="Emit structured JSON output.")
+
+    p_auth_login = auth_sub.add_parser("login", help="Sign in to Apple ID via ipatool (supports 2FA and keychain).")
+    p_auth_login.add_argument("--email", "-e", required=True, help="Apple ID email address.")
+    p_auth_login.add_argument("--auth-code", help="6-digit Apple two-factor authentication code.")
+    p_auth_login.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="Read Apple ID password securely from stdin (otherwise prompts interactively).",
+    )
+    p_auth_login.add_argument("--keychain-passphrase", help="Optional passphrase for ipatool file keychain.")
+    _add_runtime_flags(p_auth_login)
+    p_auth_login.add_argument("--json", action="store_true", help="Emit structured JSON output.")
+
+    p_auth_logout = auth_sub.add_parser("logout", help="Sign out and revoke saved Apple ID credentials.")
+    p_auth_logout.add_argument("--keychain-passphrase", help="Optional passphrase for ipatool file keychain.")
+    _add_runtime_flags(p_auth_logout)
+    p_auth_logout.add_argument("--json", action="store_true", help="Emit structured JSON output.")
+
     # install
     p_inst = sub.add_parser(
         "install",
-        help="Install version-locked dependencies (goopdl, apkeep, APKEditor) for this PC.",
+        help="Install version-locked dependencies (goopdl, apkeep, APKEditor, ipatool) for this PC.",
     )
     p_inst.add_argument(
         "targets",
         nargs="*",
-        help="Tools to install: goopdl, apkeep, apkeditor, or all (default: all).",
+        help="Tools to install: goopdl, apkeep, apkeditor, ipatool, or all (default: all).",
     )
     p_inst.add_argument(
         "--force",
@@ -119,9 +151,10 @@ def build_parser() -> argparse.ArgumentParser:
     # search
     p_search = sub.add_parser("search", help="Search applications on a supported source.")
     p_search.add_argument("query", help="Application name or search query.")
-    p_search.add_argument("--source", "-s", help="Explicit source (google-play, f-droid, apk-pure).")
+    p_search.add_argument("--source", "-s", help="Explicit source (google-play, f-droid, apk-combo, aptoide, app-store).")
     p_search.add_argument("--limit", "-l", type=int, default=10, help="Maximum search results.")
     p_search.add_argument("--arch", "-a", default="arm64", help="Target Android architecture.")
+    p_search.add_argument("--platform", choices=APPLE_PLATFORMS, default=DEFAULT_APPLE_PLATFORM, help="Target Apple platform for App Store (default: iphone).")
     p_search.add_argument("--country", "-c", help="2-letter region country code.")
     p_search.add_argument("--proxy", "-p", help="Proxy URL (goopdl).")
     p_search.add_argument("--profile", help="Device profile key/name (goopdl).")
@@ -130,9 +163,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     # info
     p_info = sub.add_parser("info", help="Show application details from the routed source.")
-    p_info.add_argument("target", help="Package ID or marketplace URL.")
+    p_info.add_argument("target", help="Package ID, Apple App ID, or marketplace URL.")
     p_info.add_argument("--source", "-s", help="Explicit source override.")
     p_info.add_argument("--arch", "-a", default="arm64", help="Target Android architecture.")
+    p_info.add_argument("--platform", choices=APPLE_PLATFORMS, default=DEFAULT_APPLE_PLATFORM, help="Target Apple platform for App Store.")
     p_info.add_argument("--country", "-c", help="2-letter region country code.")
     p_info.add_argument("--proxy", "-p", help="Proxy URL (goopdl).")
     p_info.add_argument("--profile", help="Device profile key/name (goopdl).")
@@ -142,9 +176,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     # latest
     p_latest = sub.add_parser("latest", help="Find the newest rollout or available version.")
-    p_latest.add_argument("target", help="Package ID or marketplace URL.")
+    p_latest.add_argument("target", help="Package ID, Apple App ID, or marketplace URL.")
     p_latest.add_argument("--source", "-s", help="Explicit source override.")
     p_latest.add_argument("--arch", "-a", default="arm64", help="Target Android architecture.")
+    p_latest.add_argument("--platform", choices=APPLE_PLATFORMS, default=DEFAULT_APPLE_PLATFORM, help="Target Apple platform for App Store.")
     p_latest.add_argument("--stable", type=int, default=3, help="goopdl consecutive stable probes.")
     p_latest.add_argument("--country", "-c", help="2-letter region country code.")
     p_latest.add_argument("--proxy", "-p", help="Proxy URL (goopdl).")
@@ -155,7 +190,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # versions
     p_vers = sub.add_parser("versions", help="List available versions or split APKs.")
-    p_vers.add_argument("target", help="Package ID or marketplace URL.")
+    p_vers.add_argument("target", help="Package ID, Apple App ID, or marketplace URL.")
     p_vers.add_argument("--source", "-s", help="Explicit source override.")
     p_vers.add_argument("--arch", "-a", help="Target Android architecture filter.")
     p_vers.add_argument("--country", "-c", help="2-letter region country code.")
@@ -204,6 +239,10 @@ def _add_custom_source_flags(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--csc",
         help="Samsung region CSC code for Galaxy Store (e.g. DBT, XID, XAA).",
+    )
+    p.add_argument(
+        "--keychain-passphrase",
+        help="Optional passphrase for ipatool file-based keychain storage.",
     )
 
 
@@ -269,6 +308,26 @@ def _add_download_flags(p: argparse.ArgumentParser, *, include_version: bool = T
         help="Explicit opt-in to route Google Play through apkeep (disabled by default).",
     )
     p.add_argument("--apkeep-ini", help="Optional apkeep.ini credential file path for explicit fallback.")
+    p.add_argument(
+        "--platform",
+        choices=APPLE_PLATFORMS,
+        default=DEFAULT_APPLE_PLATFORM,
+        help="Target Apple platform for App Store downloads (default: iphone).",
+    )
+    purchase_group = p.add_mutually_exclusive_group()
+    purchase_group.add_argument(
+        "--purchase",
+        dest="purchase",
+        action="store_true",
+        default=True,
+        help="Acquire free App Store license automatically before downloading (default for app-store).",
+    )
+    purchase_group.add_argument(
+        "--no-purchase",
+        dest="purchase",
+        action="store_false",
+        help="Do not pass --purchase when downloading from Apple App Store.",
+    )
     _add_custom_source_flags(p)
     p.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
@@ -289,13 +348,18 @@ def _handle_command(
     goopdl: Optional[GoopdlAdapter] = None,
     apkeep: Optional[ApkeepAdapter] = None,
     grapk_engine: Optional[GrapkAdapter] = None,
+    ipatool: Optional[IpatoolAdapter] = None,
     manager: Optional[DownloadManager] = None,
 ) -> int:
     eff_auto_install = auto_install_enabled(False if getattr(args, "no_auto_install", False) else None)
     eff_prefer_managed = prefer_managed_tools(True if getattr(args, "prefer_managed", False) else None)
     eff_allow_brew = bool(getattr(args, "allow_brew_fallback", False))
     injected_mocks = (
-        goopdl is not None or apkeep is not None or grapk_engine is not None or manager is not None
+        goopdl is not None
+        or apkeep is not None
+        or grapk_engine is not None
+        or ipatool is not None
+        or manager is not None
     )
 
     if args.command == "banner":
@@ -346,14 +410,68 @@ def _handle_command(
         allow_brew_fallback=eff_allow_brew,
     )
     grapk_adapter = grapk_engine or GrapkAdapter()
+    ipatool_adapter = ipatool or IpatoolAdapter(
+        auto_install=eff_auto_install,
+        prefer_managed=eff_prefer_managed,
+        keychain_passphrase=getattr(args, "keychain_passphrase", None),
+    )
     dl_manager = manager or DownloadManager(
         goopdl=goopdl_adapter,
         apkeep=apkeep_adapter,
         grapk_engine=grapk_adapter,
+        ipatool=ipatool_adapter,
         auto_install=eff_auto_install,
         prefer_managed=eff_prefer_managed,
         allow_brew_fallback=eff_allow_brew,
     )
+
+    if args.command == "auth":
+        kp = getattr(args, "keychain_passphrase", None)
+        if args.auth_action == "status":
+            src_filter = (getattr(args, "source", None) or "").strip().lower()
+            auth_payload: Dict[str, Any] = {
+                "tool": "Grapk",
+                "command": "auth",
+                "action": "status",
+                "status": "ok",
+            }
+            if not src_filter or src_filter in ("app-store", "appstore", "ios", "apple", "ipa"):
+                auth_payload["app_store"] = ipatool_adapter.auth_status(keychain_passphrase=kp)
+            if not src_filter or src_filter in ("google-play", "googleplay", "play", "gplay"):
+                auth_payload["google_play"] = goopdl_adapter.auth_status()
+        elif args.auth_action == "login":
+            pw: Optional[str] = None
+            if getattr(args, "password_stdin", False):
+                pw = sys.stdin.readline().rstrip("\r\n")
+            acc = ipatool_adapter.auth_login(
+                email=args.email,
+                password=pw,
+                auth_code=args.auth_code,
+                interactive=(not getattr(args, "json", False) and not getattr(args, "password_stdin", False)),
+                keychain_passphrase=kp,
+            )
+            auth_payload = {
+                "tool": "Grapk",
+                "command": "auth",
+                "action": "login",
+                "status": "ok",
+                "source": {"id": SOURCE_APP_STORE, "name": "Apple App Store"},
+                "account": acc,
+            }
+        else:
+            rev = ipatool_adapter.auth_revoke(keychain_passphrase=kp)
+            auth_payload = {
+                "tool": "Grapk",
+                "command": "auth",
+                "action": "logout",
+                "status": "ok",
+                **rev,
+            }
+        if args.json:
+            emit_json(auth_payload)
+        else:
+            print_auth_human(auth_payload)
+        return 0
 
     if args.command == "doctor":
         report = run_doctor(
@@ -361,6 +479,7 @@ def _handle_command(
             goopdl=goopdl_adapter,
             apkeep=apkeep_adapter,
             grapk_engine=grapk_adapter,
+            ipatool=ipatool_adapter,
             auto_install=bool(args.install),
             allow_brew_fallback=eff_allow_brew,
         )
@@ -404,6 +523,13 @@ def _handle_command(
                     source=routing.source_id,
                     limit=args.limit,
                 )
+            elif routing.engine == ENGINE_IPATOOL:
+                search_res = ipatool_adapter.search(
+                    args.query,
+                    limit=args.limit,
+                    platform=args.platform,
+                    country=args.country,
+                )
             else:
                 search_res = apkeep_adapter.search(
                     args.query,
@@ -438,10 +564,12 @@ def _handle_command(
             supported_apkeep_sources=apkeep_adapter.discover_sources(),
             grapk_engine=grapk_adapter,
         )
-        target_ref = resolved.package_id or (
-            resolved.source_url if routing.engine == ENGINE_GRAPK else None
+        target_ref = (
+            resolved.package_id
+            or (resolved.app_id if routing.engine == ENGINE_IPATOOL else None)
+            or (resolved.source_url if routing.engine == ENGINE_GRAPK else None)
         )
-        if not target_ref or resolved.is_query:
+        if not target_ref or (resolved.is_query and not (routing.engine == ENGINE_IPATOOL and resolved.app_id)):
             raise GrapkValidationError(
                 f"info requires a package ID or store URL, got query {args.target!r}."
             )
@@ -452,6 +580,13 @@ def _handle_command(
                 country=args.country,
                 proxy=args.proxy,
                 profile=args.profile,
+            )
+        elif routing.engine == ENGINE_IPATOOL:
+            info = ipatool_adapter.info(
+                target_ref,
+                country=args.country or resolved.country,
+                platform=args.platform,
+                keychain_passphrase=getattr(args, "keychain_passphrase", None),
             )
         elif routing.engine == ENGINE_GRAPK:
             info = grapk_adapter.info(
@@ -491,10 +626,12 @@ def _handle_command(
             supported_apkeep_sources=apkeep_adapter.discover_sources(),
             grapk_engine=grapk_adapter,
         )
-        target_ref = resolved.package_id or (
-            resolved.source_url if routing.engine == ENGINE_GRAPK else None
+        target_ref = (
+            resolved.package_id
+            or (resolved.app_id if routing.engine == ENGINE_IPATOOL else None)
+            or (resolved.source_url if routing.engine == ENGINE_GRAPK else None)
         )
-        if not target_ref or resolved.is_query:
+        if not target_ref or (resolved.is_query and not (routing.engine == ENGINE_IPATOOL and resolved.app_id)):
             raise GrapkValidationError(f"latest requires a package ID or store URL, got {args.target!r}.")
         if routing.engine == ENGINE_GOOPDL:
             latest_data = goopdl_adapter.latest(
@@ -505,6 +642,19 @@ def _handle_command(
                 proxy=args.proxy,
                 profile=args.profile,
             )
+        elif routing.engine == ENGINE_IPATOOL:
+            versions = ipatool_adapter.list_versions(
+                target_ref,
+                keychain_passphrase=getattr(args, "keychain_passphrase", None),
+            )
+            top = versions[0] if versions else {}
+            latest_data = {
+                "package_id": resolved.package_id or target_ref,
+                "latest_version_name": top.get("version_name"),
+                "latest_version_code": top.get("version_code"),
+                "versions_count": len(versions),
+                "discovery_method": "ipatool App Store version list",
+            }
         elif routing.engine == ENGINE_GRAPK:
             versions = grapk_adapter.list_versions(
                 target_ref,
@@ -561,10 +711,12 @@ def _handle_command(
             supported_apkeep_sources=apkeep_adapter.discover_sources(),
             grapk_engine=grapk_adapter,
         )
-        target_ref = resolved.package_id or (
-            resolved.source_url if routing.engine == ENGINE_GRAPK else None
+        target_ref = (
+            resolved.package_id
+            or (resolved.app_id if routing.engine == ENGINE_IPATOOL else None)
+            or (resolved.source_url if routing.engine == ENGINE_GRAPK else None)
         )
-        if not target_ref or resolved.is_query:
+        if not target_ref or (resolved.is_query and not (routing.engine == ENGINE_IPATOOL and resolved.app_id)):
             raise GrapkValidationError(f"versions requires a package ID or store URL, got {args.target!r}.")
         if routing.engine == ENGINE_GOOPDL:
             info = goopdl_adapter.info(resolved.package_id, arch=args.arch or "arm64")
@@ -582,6 +734,20 @@ def _handle_command(
                 },
                 "available_splits": splits,
                 "limitation": "Google Play does not expose a historical version catalog; pass a known version code to download or run `latest` to probe regional rollout.",
+            }
+        elif routing.engine == ENGINE_IPATOOL:
+            versions = ipatool_adapter.list_versions(
+                target_ref,
+                keychain_passphrase=getattr(args, "keychain_passphrase", None),
+            )
+            payload = {
+                "tool": "Grapk",
+                "command": "versions",
+                "status": "ok",
+                "source": {"id": routing.source_id, "name": routing.source_name},
+                "engine": routing.engine,
+                "package_id": resolved.package_id or target_ref,
+                "versions": versions,
             }
         elif routing.engine == ENGINE_GRAPK:
             versions = grapk_adapter.list_versions(
@@ -696,6 +862,9 @@ def _handle_command(
             device_model=args.device_model,
             sdk=args.sdk,
             csc=args.csc,
+            platform=args.platform,
+            purchase=args.purchase,
+            keychain_passphrase=getattr(args, "keychain_passphrase", None),
         )
         if args.json:
             emit_json({"tool": "Grapk", "command": "download", "status": "ok", **download_result_to_dict(res)})
@@ -736,6 +905,9 @@ def _handle_command(
             device_model=args.device_model,
             sdk=args.sdk,
             csc=args.csc,
+            platform=args.platform,
+            purchase=args.purchase,
+            keychain_passphrase=getattr(args, "keychain_passphrase", None),
         )
         serialized_items = []
         for entry in summary["items"]:
@@ -784,6 +956,7 @@ def main(
     goopdl: Optional[GoopdlAdapter] = None,
     apkeep: Optional[ApkeepAdapter] = None,
     grapk_engine: Optional[GrapkAdapter] = None,
+    ipatool: Optional[IpatoolAdapter] = None,
     manager: Optional[DownloadManager] = None,
 ) -> int:
     """CLI main entry point returning an integer exit code."""
@@ -797,23 +970,25 @@ def main(
             goopdl=goopdl,
             apkeep=apkeep,
             grapk_engine=grapk_engine,
+            ipatool=ipatool,
             manager=manager,
         )
     except GrapkError as exc:
         msg = redact_secrets(str(exc))
         hint = redact_secrets(exc.hint) if exc.hint else None
         if want_json:
-            emit_json(
-                {
-                    "tool": "Grapk",
-                    "command": args.command,
-                    "status": "error",
-                    "error": msg,
-                    "error_type": type(exc).__name__,
-                    "exit_code": exc.exit_code,
-                    "hint": hint,
-                }
-            )
+            err_payload: Dict[str, Any] = {
+                "tool": "Grapk",
+                "command": args.command,
+                "status": "error",
+                "error": msg,
+                "error_type": type(exc).__name__,
+                "exit_code": exc.exit_code,
+                "hint": hint,
+            }
+            if exc.details:
+                err_payload["details"] = exc.details
+            emit_json(err_payload)
         else:
             print(f"Error: {msg}", file=sys.stderr)
             if hint:

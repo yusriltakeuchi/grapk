@@ -14,6 +14,8 @@ from typing import Any, Callable, Dict, Optional, Sequence, Tuple
 
 from . import __version__
 from .models import (
+    APPLE_PLATFORMS,
+    DEFAULT_APPLE_PLATFORM,
     DEFAULT_ARCH,
     GrapkSecurityError,
     GrapkTransientError,
@@ -25,6 +27,7 @@ from .models import (
 SKILL_DIR = Path(__file__).resolve().parents[2]
 
 PACKAGE_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$")
+APPLE_APP_ID_RE = re.compile(r"^\d{5,20}$")
 VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+\-]{0,63}$")
 COUNTRY_RE = re.compile(r"^[A-Za-z]{2}$")
 PROXY_RE = re.compile(r"^(https?|socks5h?|socks4)://[^\s]+$", re.IGNORECASE)
@@ -35,14 +38,21 @@ _SECRET_PATTERNS = (
     (re.compile(r"aas_et/[A-Za-z0-9_\-\.=]+"), "[REDACTED_AAS_TOKEN]"),
     (
         re.compile(
-            r"(--(?:aas-token|auth-token|oauth-token|-t)\s+)([^\s'\"]+)",
+            r"(--(?:aas-token|auth-token|oauth-token|password|auth-code|keychain-passphrase|-t)\s+)([^\s'\"]+)",
             re.IGNORECASE,
         ),
         r"\1[REDACTED]",
     ),
     (
         re.compile(
-            r"((?:GOOPDL_AAS_TOKEN|GOOPDL_ACCOUNT_EMAIL|aas_token|auth_token)\s*=\s*)([^\s\r\n]+)",
+            r"(\"(?:password|password_token|keychain_passphrase|auth_code)\"\s*:\s*\")([^\"]*)(\")",
+            re.IGNORECASE,
+        ),
+        r"\1[REDACTED]\3",
+    ),
+    (
+        re.compile(
+            r"((?:GOOPDL_AAS_TOKEN|GOOPDL_ACCOUNT_EMAIL|GRAPK_IPATOOL_KEYCHAIN_PASSPHRASE|aas_token|auth_token|password_token)\s*=\s*)([^\s\r\n]+)",
             re.IGNORECASE,
         ),
         r"\1[REDACTED]",
@@ -132,6 +142,31 @@ def validate_arch(arch: Optional[str]) -> str:
         raise GrapkValidationError(
             f"Unsupported architecture: {arch!r}. "
             f"Choose from: {', '.join(VALID_GOOPDL_ARCHS)}, or 'auto' for connected ADB inspection."
+        )
+    return candidate
+
+
+def validate_apple_platform(platform_name: Optional[str]) -> str:
+    """Validate target Apple platform identifier for ipatool."""
+    if platform_name is None:
+        return DEFAULT_APPLE_PLATFORM
+    candidate = platform_name.strip().lower()
+    aliases = {"ios": "iphone", "ipados": "ipad", "tvos": "appletvos", "visionos": "xros"}
+    candidate = aliases.get(candidate, candidate)
+    if candidate not in APPLE_PLATFORMS:
+        raise GrapkValidationError(
+            f"Unsupported Apple platform: {platform_name!r}. "
+            f"Choose from: {', '.join(APPLE_PLATFORMS)}."
+        )
+    return candidate
+
+
+def validate_apple_app_id(app_id: str) -> str:
+    """Validate a numeric Apple App Store track ID."""
+    candidate = (app_id or "").strip()
+    if not APPLE_APP_ID_RE.match(candidate):
+        raise GrapkValidationError(
+            f"Invalid Apple App Store ID: {app_id!r}. Expected a numeric track ID such as 6747055781."
         )
     return candidate
 

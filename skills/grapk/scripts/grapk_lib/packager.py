@@ -122,6 +122,8 @@ def apply_packaging_mode(
         a for a in artifacts if a.artifact_type in ("base_apk", "split_apk", "asset_pack")
     ]
     split_apks = [a for a in artifacts if a.artifact_type == "split_apk"]
+    if not apk_artifacts and any(a.artifact_type in ("ipa", "macos_pkg") for a in artifacts):
+        return artifacts, verification, warnings
 
     if mode == "splits":
         return artifacts, verification, warnings

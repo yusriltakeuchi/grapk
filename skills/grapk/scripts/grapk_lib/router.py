@@ -10,6 +10,7 @@ from .models import (
     ENGINE_APKEEP,
     ENGINE_GOOPDL,
     ENGINE_GRAPK,
+    ENGINE_IPATOOL,
     GrapkRoutingError,
     GrapkSecurityError,
     ResolvedInput,
@@ -17,6 +18,7 @@ from .models import (
     SOURCE_APK_COMBO,
     SOURCE_APK_MIRROR,
     SOURCE_APK_PURE,
+    SOURCE_APP_STORE,
     SOURCE_APTOIDE,
     SOURCE_DISPLAY_NAMES,
     SOURCE_F_DROID,
@@ -61,6 +63,13 @@ SOURCE_ALIASES = {
     "aptoide": SOURCE_APTOIDE,
     "aptoide-store": SOURCE_APTOIDE,
     "aptoide_store": SOURCE_APTOIDE,
+    "app-store": SOURCE_APP_STORE,
+    "appstore": SOURCE_APP_STORE,
+    "app_store": SOURCE_APP_STORE,
+    "apple-app-store": SOURCE_APP_STORE,
+    "apple": SOURCE_APP_STORE,
+    "ios": SOURCE_APP_STORE,
+    "ipa": SOURCE_APP_STORE,
 }
 
 
@@ -83,9 +92,9 @@ def normalize_source(
         return merged_aliases[key]
     raise GrapkRoutingError(
         f"Unsupported repository source: {raw_source!r}. "
-        "Supported sources are: google-play, f-droid, apk-pure, samsung-galaxy-store, apk-combo, apk-mirror, aptoide"
+        "Supported sources are: google-play, f-droid, apk-pure, samsung-galaxy-store, apk-combo, apk-mirror, aptoide, app-store"
         " (and huawei-app-gallery if enabled in installed apkeep, or registered GrapkAdapter sources).",
-        hint="Specify --source google-play, --source f-droid, --source apk-pure, --source samsung-galaxy-store, --source apk-combo, --source apk-mirror, or --source aptoide.",
+        hint="Specify --source google-play, --source f-droid, --source apk-pure, --source samsung-galaxy-store, --source apk-combo, --source apk-mirror, --source aptoide, or --source app-store.",
     )
 
 
@@ -157,6 +166,16 @@ def route_request(
             source_id=SOURCE_GOOGLE_PLAY,
             source_name=SOURCE_DISPLAY_NAMES[SOURCE_GOOGLE_PLAY],
             engine=ENGINE_GOOPDL,
+            reason=reason,
+            apkeep_source_arg=None,
+            fallback_mode=False,
+        )
+
+    if source_id == SOURCE_APP_STORE:
+        return RoutingDecision(
+            source_id=SOURCE_APP_STORE,
+            source_name=SOURCE_DISPLAY_NAMES[SOURCE_APP_STORE],
+            engine=ENGINE_IPATOOL,
             reason=reason,
             apkeep_source_arg=None,
             fallback_mode=False,

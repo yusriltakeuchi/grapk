@@ -1,11 +1,11 @@
 ---
 name: grapk
-description: Universal Android APK discovery, acquisition, and download orchestration using goopdl for Google Play and apkeep for F-Droid, APKPure, and supported alternative repositories. Use whenever the user wants to search for Android apps, inspect APK metadata or versions, check rollout versions or split delivery, or download Android APKs, split APKs, `.apks` bundles, or OBB/asset packs.
+description: Universal Android APK & iOS IPA discovery, acquisition, and download orchestration using goopdl (Google Play), apkeep (F-Droid, APKPure), GrapkAdapter (Samsung Galaxy Store, APKCombo, APKMirror, Aptoide), and ipatool (Apple App Store). Use whenever the user wants to search, inspect metadata or versions, or download Android APKs, split APKs, `.apks` bundles, OBB/asset packs, or iOS/macOS `.ipa` files.
 ---
 
 # Grapk
 
-**Grapk** (`grapk`) orchestrates Android APK discovery, retrieval, packaging, and verification across multiple repositories behind one deterministic CLI wrapper: `scripts/grapk.py` (located next to this file).
+**Grapk** (`grapk`) orchestrates Android APK and Apple App Store IPA discovery, retrieval, packaging, and verification across multiple repositories behind one deterministic CLI wrapper: `scripts/grapk.py` (located next to this file).
 
 Always invoke the bundled wrapper using its full path:
 
@@ -44,16 +44,25 @@ If the user invokes `/grapk` without specifying an app yet:
 
 ### Step 2: Resolve candidates & offer clear options BEFORE downloading
 Once the user enters an app request (for example `"download apk com.yurani.fuelmeter"` or `"WhatsApp"`):
-1. **If it is an app name** (not a package ID or URL), run `search` first and let the user pick the matching candidate (using your interactive picker or a short numbered list).
-2. **Before running `download`**, unless the user already stated their exact format/source/device preferences in the prompt, ask **one concise interactive multi-choice step** (via `ask_question` if available, or numbered choices) so they can pick:
-   - **Output format** (especially when Google Play split APKs apply):
-     - `Split APKs asli (Recommended)` — unmodified files + `adb install-multiple` (`--packaging splits`)
-     - `1 file .apks bundle` — single unmodified archive, preserves Play verification (`--packaging bundle`)
-     - `1 file .apk tunggal (merge & re-sign)` — requires `APKEditor`, voids Play signature (`--packaging merge --acknowledge-merge-resign`)
-   - **Target device** (only when not stated; default `ARM64` highlighted):
-     - `Android Phone / Tablet (ARM64 - Recommended)` (`arm64`)
-     - `Android TV` (`tv`)
-     - `Auto-detect via connected ADB device` (`auto`)
+1. **If it is an app name** (not a package ID or URL), run `search` first and let the user pick the matching candidate (using your interactive picker or a short numbered list).  
+2. **Before running `download`**, unless the user already stated their exact preferences in the prompt, ask **one concise interactive multi-choice step** (via `ask_question` if available, or numbered choices):
+   - **For Android targets**:
+     - **Output format** (especially when Google Play split APKs apply):
+       - `Split APKs asli (Recommended)` — unmodified files + `adb install-multiple` (`--packaging splits`)
+       - `1 file .apks bundle` — single unmodified archive, preserves Play verification (`--packaging bundle`)
+       - `1 file .apk tunggal (merge & re-sign)` — requires `APKEditor`, voids Play signature (`--packaging merge --acknowledge-merge-resign`)
+     - **Target device** (only when not stated; default `ARM64` highlighted):
+       - `Android Phone / Tablet (ARM64 - Recommended)` (`arm64`)
+       - `Android TV` (`tv`)
+       - `Auto-detect via connected ADB device` (`auto`)
+   - **For Apple App Store (`.ipa`, `--source app-store` / `apps.apple.com`) targets — MANDATORY pre-flight auth & option prompt**:
+     1. First run `python3 <skill-dir>/scripts/grapk.py auth status --source app-store --json` (and ensure `ipatool` is installed/detected).
+     2. Prompt the user up front before running `download` or `versions`:
+        - **Apple ID authentication method**:
+          - `Gunakan sesi Keychain Apple ID yang sudah login (Recommended)` *(if `logged_in: true`)* — reuses saved `ipatool` OS Keychain / `--keychain-passphrase` session
+          - `Login Apple ID baru via prompt Email & Password (+ kode 2FA)` — runs `grapk.py auth login --email <email>` (prompts password safely via stdin/TTY, then asks for 6-digit Apple 2FA code if `requires_2fa: true`)
+        - **Target Apple platform**: `iphone` *(Recommended)*, `ipad`, or `macos` (`--platform`).
+        - **Free license claim (`--purchase`)**: Claim free `$0.00` App Store license automatically (`Recommended` default) or `--no-purchase` for previously purchased apps only.
    - **Source** (only ask if ambiguous; default **Google Play** unless a store name/URL was given).
 3. **Then run `download`** using the user's selected options—do **not** download split APKs first and ask about `.apks` or `merge` afterward.
 4. **Sandbox handling**: If the current agent environment is sandboxed and blocks `~/Downloads/Grapk` or network tools inside the sandbox, ask once to run outside the sandbox or pass `--output ./downloads` inside the workspace.
@@ -69,9 +78,9 @@ python3 <skill-dir>/scripts/grapk.py doctor --json
 python3 <skill-dir>/scripts/grapk.py install --json
 ```
 
-- When `goopdl`, `apkeep`, or `APKEditor` (for `--packaging merge`) is missing, `grapk.py` automatically detects the host PC OS/CPU architecture and installs **version-locked, SHA-256-verified** releases into `~/.grapk/tools/` (`goopdl 2.0.4`, `apkeep 1.0.0`, `APKEditor 1.4.9`), outside the skill folder.
+- When `goopdl`, `apkeep`, `APKEditor` (for `--packaging merge`), or `ipatool` (for `--source app-store`) is missing, `grapk.py` automatically detects the host PC OS/CPU architecture and installs **version-locked, SHA-256-verified** releases into `~/.grapk/tools/` (`goopdl 2.0.4`, `apkeep 1.0.0`, `APKEditor 1.4.9`, `ipatool 0.1.8`), outside the skill folder.
 - Pass `--no-auto-install` (or set `GRAPK_AUTO_INSTALL=0`) when running in strict offline/pre-provisioned environments, or `--prefer-managed` to prioritize the locked cache over `PATH`.
-- Never run `goopdl auth logout`, `auth login`, or print credentials/tokens.
+- Never run `goopdl auth logout` or print credentials/tokens (`password`, `password_token`). Use `grapk.py auth status|login|logout` safely when managing Apple ID App Store sessions.
 
 ---
 
@@ -79,14 +88,15 @@ python3 <skill-dir>/scripts/grapk.py install --json
 
 Grapk resolves sources in strict priority order:
 
-1. Explicit `--source` provided by the user (`google-play`, `f-droid`, `apk-pure`, `samsung-galaxy-store`, `apk-combo`, `apk-mirror`, `aptoide`, another verified `apkeep` source, or a registered `GrapkAdapter` custom source).
-2. Recognizable store URL (`play.google.com`, `f-droid.org`, `apkpure.com`, `appgallery.huawei.com`, `galaxystore.samsung.com`, `apps.samsung.com`, `apkcombo.com`, `apkmirror.com`, `aptoide.com`).
+1. Explicit `--source` provided by the user (`google-play`, `f-droid`, `apk-pure`, `samsung-galaxy-store`, `apk-combo`, `apk-mirror`, `aptoide`, `app-store`, another verified `apkeep` source, or a registered `GrapkAdapter` custom source).
+2. Recognizable store URL (`play.google.com`, `f-droid.org`, `apkpure.com`, `appgallery.huawei.com`, `galaxystore.samsung.com`, `apps.samsung.com`, `apkcombo.com`, `apkmirror.com`, `aptoide.com`, `apps.apple.com`, `itunes.apple.com`).
 3. Explicit source configuration in the current request.
 4. Default to **Google Play** (`goopdl`) when only an app name or package ID is given.
 
 **Hard routing rules:**
 - Google Play always routes to `goopdl`. Never silently fall back to `apkeep` for Google Play.
 - Registered custom providers (`samsung-galaxy-store`, `apk-combo`, `apk-mirror`, `aptoide`) route to `GrapkAdapter` (`engine: grapk`). If `apkmirror.com` responds with a Cloudflare anti-bot challenge, report the block honestly without bypassing it.
+- Apple App Store (`app-store`, `apps.apple.com`, `itunes.apple.com`) always routes to `IpatoolAdapter` (`engine: ipatool`).
 - `apkeep` sources (`f-droid`, `apk-pure`, `huawei-app-gallery`) always route to `apkeep` with an explicit `-d <source>`.
 - If a source fails, **never** silently switch to another source (e.g., never fall back from Google Play to APKPure).
 - Reject unsupported repositories (e.g., Uptodown) honestly.

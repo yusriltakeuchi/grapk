@@ -10,6 +10,7 @@ from grapk_lib.models import (
     SOURCE_APK_COMBO,
     SOURCE_APK_MIRROR,
     SOURCE_APK_PURE,
+    SOURCE_APP_STORE,
     SOURCE_APTOIDE,
     SOURCE_F_DROID,
     SOURCE_GOOGLE_PLAY,
@@ -70,6 +71,17 @@ class TestResolver(unittest.TestCase):
         res_home = resolve_input("https://en.aptoide.com/")
         self.assertEqual(res_home.detected_source, SOURCE_APTOIDE)
         self.assertTrue(res_home.is_query)
+
+    def test_app_store_urls_and_numeric_id(self) -> None:
+        res_url = resolve_input("https://apps.apple.com/us/app/fuelmeter/id6747055781")
+        self.assertEqual(res_url.detected_source, SOURCE_APP_STORE)
+        self.assertEqual(res_url.app_id, "6747055781")
+        self.assertEqual(res_url.country, "US")
+        self.assertFalse(res_url.is_query)
+
+        res_num = resolve_input("6747055781")
+        self.assertEqual(res_num.app_id, "6747055781")
+        self.assertTrue(res_num.is_query)
 
     def test_unsupported_store_url(self) -> None:
         res = resolve_input("https://en.uptodown.com/android/download/example")

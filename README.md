@@ -4,7 +4,7 @@
 
 # Grapk: Universal APK Grabber
 
-### One AI skill for Android APKs across Google Play, F-Droid, APKPure, Samsung Galaxy Store, APKCombo, APKMirror, and Aptoide.
+### One AI skill for Android APKs and Apple App Store IPAs across Google Play, F-Droid, APKPure, Samsung Galaxy Store, APKCombo, APKMirror, Aptoide, and App Store.
 
 **Ask for any app. Grapk routes to the right engine, verifies the files, and packages them cleanly.**
 
@@ -25,9 +25,9 @@
 
 Need an Android APK without juggling different tools, store flags, or split-APK files? Invoke `/grapk` or ask your agent in plain words.
 
-Grapk sits on top of two native download engines — **[goopdl](https://villoh.github.io/goopdl/)** for Google Play and **[apkeep](https://github.com/EFForg/apkeep)** for F-Droid, APKPure, and Huawei AppGallery — plus a built-in extensible custom engine (**`GrapkAdapter`**) supporting **Samsung Galaxy Store**, **APKCombo**, **APKMirror**, and **Aptoide**. It detects the source deterministically, lets you choose how split APKs are packaged before downloading, checks SHA-256 and store digests, and saves everything neatly outside the skill folder.
+Grapk sits on top of native download engines — **[goopdl](https://villoh.github.io/goopdl/)** for Google Play, **[apkeep](https://github.com/EFForg/apkeep)** for F-Droid/APKPure/Huawei AppGallery, and **[ipatool-rs](https://github.com/Kosthi/ipatool-rs)** for Apple App Store `.ipa` files — plus a built-in extensible Python engine (**`GrapkAdapter`**) supporting **Samsung Galaxy Store**, **APKCombo**, **APKMirror**, and **Aptoide**. It detects the source deterministically, lets you choose packaging/platform/auth up front, checks SHA-256 and store digests, and saves everything neatly outside the skill folder.
 
-The skill itself uses only the Python 3.9+ standard library. When `goopdl`, `apkeep`, or `APKEditor` is missing, Grapk automatically detects your PC's OS/architecture and installs **version-locked, SHA-256-verified** builds (`goopdl 2.0.4`, `apkeep 1.0.0`, `APKEditor 1.4.9`) into `~/.grapk/tools/` (pass `--no-auto-install` to disable), and never silently switches to untrusted APK mirrors.
+The skill itself uses only the Python 3.9+ standard library. When `goopdl`, `apkeep`, `APKEditor`, or `ipatool` is missing, Grapk automatically detects your PC's OS/architecture and installs **version-locked, SHA-256-verified** builds (`goopdl 2.0.4`, `apkeep 1.0.0`, `APKEditor 1.4.9`, `ipatool 0.1.8`) into `~/.grapk/tools/` (pass `--no-auto-install` to disable), and never silently switches to untrusted mirrors.
 
 ## Quick start
 
@@ -115,6 +115,8 @@ python3 skills/grapk/scripts/grapk.py search "WhatsApp" --source aptoide
 python3 skills/grapk/scripts/grapk.py download com.spotify.music
 python3 skills/grapk/scripts/grapk.py download org.mozilla.fennec_fdroid --source f-droid
 python3 skills/grapk/scripts/grapk.py download org.fdroid.fdroid --source aptoide
+python3 skills/grapk/scripts/grapk.py auth status --source app-store
+python3 skills/grapk/scripts/grapk.py download com.yurani.fuelmeter --source app-store
 ```
 
 See [examples](docs/examples.md) for `--packaging bundle`, `--packaging merge`, `--arch tv`, `--extras`, and `bulk` queues.
@@ -139,6 +141,7 @@ Grapk never lets an AI guess which downloader to run. Routing follows a strict o
 | **APKCombo** | `apk-combo` | `grapk` (`GrapkAdapter`) | Yes | Current release | `Content-Length` check + local SHA-256 / `apksigner` | Serves APK/XAPK directly via `apkcombo.com` |
 | **APKMirror** | `apk-mirror` | `grapk` (`GrapkAdapter`) | Yes | Yes *(if unblocked)* | `Content-Length` check + local SHA-256 / `apksigner` | Fails honestly if gated by Cloudflare anti-bot challenge (`403`) |
 | **Aptoide** | `aptoide` | `grapk` (`GrapkAdapter`) | Yes | Yes *(API v7)* | `filesize` + **MD5** check + local SHA-256 / `apksigner` | Warns if Aptoide `malware.rank` is not `TRUSTED` |
+| **Apple App Store** | `app-store` | `ipatool` (`0.1.8`) | Yes | Yes *(requires Apple ID)* | Local SHA-256 + `Info.plist` + FairPlay `SC_Info/*.sinf` | Requires Apple ID Keychain or `grapk.py auth login` (+ 2FA) |
 
 Unsupported stores (e.g. Uptodown) are rejected explicitly. See [Supported Sources](skills/grapk/references/supported-sources.md) for the full capability matrix and [Samsung Galaxy Store Guide](docs/samsung-galaxy-store.md) for the 38 live-verified Samsung packages and device profile flags.
 

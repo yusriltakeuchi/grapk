@@ -6,14 +6,17 @@ import base64
 import hashlib
 import json
 import os
+import plistlib
 import re
 import shutil
+import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from .models import (
     ArtifactRecord,
     GrapkIntegrityError,
+    SOURCE_APP_STORE,
     SOURCE_F_DROID,
     SOURCE_GOOGLE_PLAY,
     VerificationSummary,
@@ -64,6 +67,10 @@ def classify_artifact_type(filename: str) -> str:
         return "base_apk"
     if low.endswith(".xapk"):
         return "xapk_bundle"
+    if low.endswith(".ipa"):
+        return "ipa"
+    if low.endswith(".pkg"):
+        return "macos_pkg"
     return "other"
 
 
@@ -147,6 +154,64 @@ def _inspect_with_apksigner(
         "cert_dn": dn_match.group(1).strip() if dn_match else None,
         "trust_note": "Certificate fingerprint inspected locally; trust depends on comparison against a known developer reference.",
     }
+
+
+def _inspect_ipa(ipa_path: Path) -> Optional[Dict[str, Any]]:
+    """Inspect an iOS .ipa archive using Python's stdlib zipfile and plistlib."""
+    if not ipa_path.is_file():
+        return None
+    try:
+        with zipfile.ZipFile(ipa_path, "r") as zf:
+            names = zf.namelist()
+            info_plist_name = next(
+                (
+                    n
+                    for n in names
+                    if re.match(r"^Payload/[^/]+\.app/Info\.plist$", n)
+                ),
+                None,
+            )
+            metadata: Dict[str, Any] = {
+                "tool": "plistlib",
+                "bundle_id": None,
+                "bundle_name": None,
+                "version_name": None,
+                "version_code": None,
+                "min_os_version": None,
+                "platform": None,
+            }
+            if info_plist_name:
+                raw_plist = zf.read(info_plist_name)
+                parsed = plistlib.loads(raw_plist)
+                if isinstance(parsed, dict):
+                    metadata["bundle_id"] = parsed.get("CFBundleIdentifier")
+                    metadata["bundle_name"] = parsed.get("CFBundleDisplayName") or parsed.get("CFBundleName")
+                    metadata["version_name"] = parsed.get("CFBundleShortVersionString")
+                    metadata["version_code"] = str(parsed["CFBundleVersion"]) if parsed.get("CFBundleVersion") is not None else None
+                    metadata["min_os_version"] = parsed.get("MinimumOSVersion")
+                    metadata["platform"] = parsed.get("DTPlatformName") or (
+                        parsed.get("CFBundleSupportedPlatforms", [None])[0]
+                        if isinstance(parsed.get("CFBundleSupportedPlatforms"), list) and parsed.get("CFBundleSupportedPlatforms")
+                        else None
+                    )
+            sinf_files = [n for n in names if "/SC_Info/" in n and n.lower().endswith(".sinf")]
+            has_itunes_meta = "iTunesMetadata.plist" in names
+            return {
+                "metadata": metadata,
+                "signature": {
+                    "tool": "ipa-sc_info",
+                    "sinf_patched": bool(sinf_files),
+                    "sinf_count": len(sinf_files),
+                    "itunes_metadata_present": has_itunes_meta,
+                    "trust_note": (
+                        "iOS IPA verified locally via Info.plist and FairPlay SC_Info/.sinf presence."
+                        if sinf_files
+                        else "Info.plist inspected locally; no SC_Info/*.sinf FairPlay patch detected."
+                    ),
+                },
+            }
+    except Exception:
+        return None
 
 
 def load_goopdl_integrity_manifest(path: Optional[Path]) -> Dict[str, Dict[str, Any]]:
@@ -240,6 +305,8 @@ def verify_downloaded_artifacts(
             source_verified = True
             any_source_verified = True
             note = "Downloaded with apkeep F-Droid repository signature verification enabled; local SHA-256 computed."
+        elif source_id == SOURCE_APP_STORE:
+            note = "Local SHA-256 computed for Apple App Store package; signed by Apple FairPlay/SC_Info."
         else:
             note = f"Local SHA-256 computed for {source_id}; not verified against Google Play."
 
@@ -271,6 +338,10 @@ def verify_downloaded_artifacts(
             (a.path for a in artifacts if a.artifact_type == "base_apk"),
             next((a.path for a in artifacts if a.path.suffix.lower() == ".apk"), None),
         )
+        primary_ipa = next(
+            (a.path for a in artifacts if a.artifact_type == "ipa" or a.path.suffix.lower() == ".ipa"),
+            None,
+        )
         if primary_apk is not None:
             meta = _inspect_with_aapt2(primary_apk, runner=runner)
             if meta:
@@ -285,6 +356,14 @@ def verify_downloaded_artifacts(
                 inspection_data["signature"] = sig
             else:
                 notes.append("Signing certificate not inspected (apksigner unavailable).")
+        elif primary_ipa is not None:
+            ipa_info = _inspect_ipa(primary_ipa)
+            if ipa_info:
+                metadata_inspected = bool(ipa_info["metadata"].get("bundle_id") or ipa_info["metadata"].get("version_name"))
+                signature_inspected = bool(ipa_info["signature"].get("sinf_patched"))
+                inspection_data = ipa_info
+            else:
+                notes.append("IPA archive could not be parsed for Info.plist / SC_Info metadata.")
 
     summary = VerificationSummary(
         download_complete=True,

@@ -98,3 +98,13 @@ Verified against `apkeep 1.0.0` ([EFForg/apkeep](https://github.com/EFForg/apkee
 ### Built-in Provider: `AptoideProvider` (`aptoide`)
 - Uses Aptoide JSON APIs (`https://ws75.aptoide.com/api/7/apps/search`, `app/getMeta`, `app/getVersions`) with fallbacks to `https://web-api-cache.aptoide.com/search` and `https://webservices.aptoide.com/webservices/3/getApkInfo/id:<id>/json`.
 - Supports keyword search, package ID and `*.aptoide.com` URL resolution (`?app_id=` and `<uname>.en.aptoide.com/app`), historical version lookup, `filesize` + `md5sum` verification, and warnings for non-`TRUSTED` `malware.rank` builds.
+
+---
+
+## 4. Apple App Store Engine: `ipatool` (`engines/ipatool.py`)
+
+Verified against `Kosthi/ipatool-rs 0.1.8` ([Kosthi/ipatool-rs](https://github.com/Kosthi/ipatool-rs), prebuilt SHA-256-locked releases across macOS/Linux/Windows).
+
+- **Authentication & Secret Scrubbing**: Uses `ipatool auth status|login|revoke` backed by the OS Keychain (or `--keychain-passphrase` / `GRAPK_IPATOOL_KEYCHAIN_PASSPHRASE`). Grapk immediately scrubs `password` and `password_token` fields from `ipatool auth info --format json` output before returning diagnostics or manifests.
+- **2FA Handling**: If Apple requests two-factor authentication, `grapk.py auth login` prompts interactively in a TTY or returns `GrapkAuthError` (`details.requires_2fa = true`) in `--json` mode so the user can re-run with `--auth-code <code>`.
+- **Download & Patching**: Always supplies an explicit `.ipa` file path to `-o` (avoiding `Is a directory (os error 21)`), passes `--purchase` by default (`--no-purchase` to opt out), and verifies `Payload/*.app/Info.plist` + `SC_Info/*.sinf` via Python stdlib `zipfile` + `plistlib`.

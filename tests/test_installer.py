@@ -52,6 +52,11 @@ class TestInstaller(unittest.TestCase):
         self.assertEqual(apkeditor.version, "1.4.9")
         self.assertEqual(apkeditor.asset_name, "APKEditor-1.4.9.jar")
 
+        mac_ipatool = installer.resolve_locked_artifact("ipatool", system="Darwin", machine="arm64")
+        self.assertIsNotNone(mac_ipatool)
+        self.assertEqual(mac_ipatool.version, "0.1.8")
+        self.assertEqual(mac_ipatool.asset_name, "ipatool-rs-aarch64-apple-darwin.tar.xz")
+
     def test_refuses_tools_dir_inside_skill_dir(self) -> None:
         with self.assertRaises(GrapkSecurityError):
             installer.get_tools_root(SKILL_DIR / "tools")
@@ -254,6 +259,44 @@ class TestInstaller(unittest.TestCase):
             self.assertEqual(res["method"], "homebrew-fallback")
             self.assertFalse(res["version_locked"])
             self.assertTrue(any("Huawei AppGallery" in w for w in res["warnings"]))
+
+    def test_install_ipatool_extracts_tar_xz_with_sha256_check(self) -> None:
+        import io
+        import tarfile
+
+        bin_bytes = b"#!/bin/sh\necho ipatool 0.1.8\n"
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:xz") as tf:
+            ti = tarfile.TarInfo("ipatool-rs/ipatool")
+            ti.size = len(bin_bytes)
+            ti.mode = 0o755
+            tf.addfile(ti, io.BytesIO(bin_bytes))
+        archive_bytes = buf.getvalue()
+        expected_sha = hashlib.sha256(archive_bytes).hexdigest()
+
+        spec = installer.LockedArtifactSpec(
+            tool="ipatool",
+            version=installer.LOCKED_IPATOOL_VERSION,
+            asset_name="ipatool-rs-aarch64-apple-darwin.tar.xz",
+            url="https://github.com/Kosthi/ipatool-rs/releases/download/v0.1.8/ipatool-rs-aarch64-apple-darwin.tar.xz",
+            sha256=expected_sha,
+            executable=True,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "tools"
+            with mock.patch.object(installer, "resolve_locked_artifact", return_value=spec):
+                res = installer.install_tool(
+                    "ipatool",
+                    tools_root=root,
+                    downloader=lambda u, d: d.write_bytes(archive_bytes) and d or d,
+                    runner=lambda argv, **kw: ProcessOutput(argv, 0, "ipatool 0.1.8", ""),
+                    system="Darwin",
+                    machine="arm64",
+                )
+            installed = Path(res["path"])
+            self.assertTrue(installed.is_file())
+            self.assertEqual(installed.read_bytes(), bin_bytes)
 
 
 if __name__ == "__main__":

@@ -14,10 +14,15 @@ SOURCE_SAMSUNG = "samsung-galaxy-store"
 SOURCE_APK_COMBO = "apk-combo"
 SOURCE_APK_MIRROR = "apk-mirror"
 SOURCE_APTOIDE = "aptoide"
+SOURCE_APP_STORE = "app-store"
 
 ENGINE_GOOPDL = "goopdl"
 ENGINE_APKEEP = "apkeep"
 ENGINE_GRAPK = "grapk"
+ENGINE_IPATOOL = "ipatool"
+
+APPLE_PLATFORMS = ("iphone", "ipad", "macos", "appletvos", "watchos", "xros")
+DEFAULT_APPLE_PLATFORM = "iphone"
 
 VALID_GOOPDL_ARCHS = ("arm64", "armv7", "x86", "x86_64", "tv")
 DEFAULT_ARCH = "arm64"
@@ -48,6 +53,7 @@ SOURCE_DISPLAY_NAMES: Dict[str, str] = {
     SOURCE_APK_COMBO: "APKCombo",
     SOURCE_APK_MIRROR: "APKMirror",
     SOURCE_APTOIDE: "Aptoide",
+    SOURCE_APP_STORE: "Apple App Store",
 }
 
 APKPURE_SECURITY_WARNING = (
@@ -157,6 +163,8 @@ class ResolvedInput:
     unsupported_source_name: Optional[str] = None
     source_url: Optional[str] = None
     is_query: bool = False
+    app_id: Optional[str] = None
+    country: Optional[str] = None
 
 
 @dataclass(frozen=True)

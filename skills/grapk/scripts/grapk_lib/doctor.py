@@ -14,10 +14,12 @@ from . import __author__, __repo_url__, __version__
 from .engines.apkeep import APKEEP_INSTALL_URL, ApkeepAdapter
 from .engines.goopdl import GOOPDL_INSTALL_URL, GoopdlAdapter
 from .engines.grapk import GrapkAdapter
+from .engines.ipatool import IPATOOL_INSTALL_URL, IpatoolAdapter
 from .installer import (
     LOCKED_APKEDITOR_VERSION,
     LOCKED_APKEEP_VERSION,
     LOCKED_GOOPDL_VERSION,
+    LOCKED_IPATOOL_VERSION,
     LOCKED_PYFIGLET_VERSION,
     LOCKED_TOOL_VERSIONS,
     find_managed_pyfiglet_dir,
@@ -53,6 +55,7 @@ def run_doctor(
     goopdl: Optional[GoopdlAdapter] = None,
     apkeep: Optional[ApkeepAdapter] = None,
     grapk_engine: Optional[GrapkAdapter] = None,
+    ipatool: Optional[IpatoolAdapter] = None,
     runner: SubprocessRunner = run_subprocess,
     auto_install: bool = False,
     allow_brew_fallback: bool = False,
@@ -61,6 +64,7 @@ def run_doctor(
     goopdl_adapter = goopdl or GoopdlAdapter(runner=runner)
     apkeep_adapter = apkeep or ApkeepAdapter(runner=runner)
     grapk_adapter = grapk_engine or GrapkAdapter()
+    ipatool_adapter = ipatool or IpatoolAdapter(runner=runner)
 
     install_report: Optional[Dict[str, Any]] = None
     if auto_install:
@@ -77,6 +81,8 @@ def run_doctor(
         )
         if not has_apkeditor:
             missing_targets.append("apkeditor")
+        if not ipatool_adapter.detect_binary():
+            missing_targets.append("ipatool")
         if missing_targets:
             install_report = install_tools(
                 missing_targets,
@@ -351,6 +357,49 @@ def run_doctor(
         }
     )
 
+    ipatool_bin = ipatool_adapter.detect_binary()
+    ipatool_ver = ipatool_adapter.get_version() if ipatool_bin else None
+    ipatool_auth = ipatool_adapter.auth_status() if ipatool_bin else {"logged_in": False, "mode": "unavailable"}
+    if ipatool_bin:
+        ipa_locked_ok = _version_matches_locked(ipatool_ver, LOCKED_IPATOOL_VERSION)
+        checks.append(
+            {
+                "level": "OK" if ipa_locked_ok else "WARN",
+                "name": "Apple App Store engine (ipatool)",
+                "detail": f"{ipatool_bin} (version: {ipatool_ver or 'unknown'}; locked: {LOCKED_IPATOOL_VERSION})",
+                "action": (
+                    None
+                    if ipa_locked_ok
+                    else f"Run `grapk.py install ipatool --force` for locked {LOCKED_IPATOOL_VERSION}."
+                ),
+            }
+        )
+        checks.append(
+            {
+                "level": "OK" if ipatool_auth.get("logged_in") else "INFO",
+                "name": "Apple App Store authentication",
+                "detail": (
+                    f"logged in ({ipatool_auth.get('email') or 'keychain'})"
+                    if ipatool_auth.get("logged_in")
+                    else "not logged in"
+                ),
+                "action": (
+                    None
+                    if ipatool_auth.get("logged_in")
+                    else "Run `grapk.py auth login --email <apple-id>` before downloading iOS IPAs."
+                ),
+            }
+        )
+    else:
+        checks.append(
+            {
+                "level": "INFO",
+                "name": "Optional Apple App Store engine (ipatool)",
+                "detail": f"not installed (locked: {LOCKED_IPATOOL_VERSION}; required only for `--source app-store` .ipa downloads)",
+                "action": f"Run `grapk.py install ipatool` or install from {IPATOOL_INSTALL_URL}.",
+            }
+        )
+
     try:
         tools_dir = str(get_tools_root())
     except Exception:
@@ -377,6 +426,13 @@ def run_doctor(
             "grapk": {
                 "available": True,
                 "sources": list(grapk_sources),
+            },
+            "ipatool": {
+                "available": bool(ipatool_bin),
+                "version": ipatool_ver,
+                "locked_version": LOCKED_IPATOOL_VERSION,
+                "path": ipatool_bin,
+                "logged_in": bool(ipatool_auth.get("logged_in")),
             },
             "apkeditor": {
                 "available": bool(apkeditor_bin),

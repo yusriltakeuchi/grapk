@@ -13,21 +13,25 @@ from urllib.parse import urlparse
 from .engines.apkeep import ApkeepAdapter
 from .engines.goopdl import GoopdlAdapter
 from .engines.grapk import GrapkAdapter
+from .engines.ipatool import IpatoolAdapter
 from .manifest import write_grapk_manifest
 from .models import (
     ArtifactRecord,
+    DEFAULT_APPLE_PLATFORM,
     DEFAULT_ARCH,
     DEFAULT_PACKAGING_MODE,
     DownloadResult,
     ENGINE_APKEEP,
     ENGINE_GOOPDL,
     ENGINE_GRAPK,
+    ENGINE_IPATOOL,
     GrapkError,
     GrapkSecurityError,
     GrapkTransientError,
     GrapkValidationError,
     MERGE_RESIGN_WARNING,
     SOURCE_APK_PURE,
+    SOURCE_APP_STORE,
     SOURCE_GOOGLE_PLAY,
     VerificationSummary,
 )
@@ -89,6 +93,7 @@ class DownloadManager:
         goopdl: Optional[GoopdlAdapter] = None,
         apkeep: Optional[ApkeepAdapter] = None,
         grapk_engine: Optional[GrapkAdapter] = None,
+        ipatool: Optional[IpatoolAdapter] = None,
         runner: SubprocessRunner = run_subprocess,
         retry_sleep_seconds: float = 1.5,
         auto_install: bool = False,
@@ -107,6 +112,11 @@ class DownloadManager:
             allow_brew_fallback=allow_brew_fallback,
         )
         self.grapk = grapk_engine or GrapkAdapter()
+        self.ipatool = ipatool or IpatoolAdapter(
+            runner=runner,
+            auto_install=auto_install,
+            prefer_managed=prefer_managed,
+        )
         self.runner = runner
         self.retry_sleep_seconds = retry_sleep_seconds
         self.auto_install = auto_install
@@ -156,6 +166,9 @@ class DownloadManager:
         device_model: Optional[str] = None,
         sdk: Optional[str] = None,
         csc: Optional[str] = None,
+        platform: str = DEFAULT_APPLE_PLATFORM,
+        purchase: bool = True,
+        keychain_passphrase: Optional[str] = None,
     ) -> DownloadResult:
         """Execute a complete single-application download workflow."""
         packaging_mode = validate_packaging_mode(packaging)
@@ -172,18 +185,22 @@ class DownloadManager:
             allow_apkeep_google_play_fallback=allow_apkeep_google_play_fallback,
         )
 
-        target_ref = resolved.package_id or (
-            resolved.source_url if routing.engine == ENGINE_GRAPK else None
+        target_ref = (
+            resolved.package_id
+            or (resolved.app_id if routing.engine == ENGINE_IPATOOL else None)
+            or (resolved.source_url if routing.engine == ENGINE_GRAPK else None)
         )
-        if not target_ref or resolved.is_query:
+        if not target_ref or (resolved.is_query and not (routing.engine == ENGINE_IPATOOL and resolved.app_id)):
             raise GrapkValidationError(
                 f"Cannot download from query {target!r} directly without a resolved package ID.",
                 hint=f"Run `grapk.py search {target!r}` first to confirm the exact package ID.",
             )
 
         parsed_src = urlparse(resolved.source_url or target)
-        folder_pkg = resolved.package_id or safe_subdir_name(
-            parsed_src.path.strip("/").replace("/", "_") or parsed_src.netloc
+        folder_pkg = resolved.package_id or (
+            f"app_{resolved.app_id}"
+            if routing.engine == ENGINE_IPATOOL and resolved.app_id
+            else safe_subdir_name(parsed_src.path.strip("/").replace("/", "_") or parsed_src.netloc)
         )
 
         # Enforce mandatory security gates up front before allocating directories or hitting engines.
@@ -199,7 +216,10 @@ class DownloadManager:
                 hint="Confirm repackaging/re-signing tradeoff and re-run with --acknowledge-merge-resign, or use --packaging bundle.",
             )
 
-        eff_arch, arch_defaulted, arch_note = self.resolve_effective_arch(arch)
+        if routing.engine == ENGINE_IPATOOL:
+            eff_arch, arch_defaulted, arch_note = platform, False, None
+        else:
+            eff_arch, arch_defaulted, arch_note = self.resolve_effective_arch(arch)
         dest_root = sanitize_output_dir(output_root)
 
         app_name = resolved.package_id or folder_pkg
@@ -237,6 +257,22 @@ class DownloadManager:
                     csc=csc,
                 )
                 app_name = info_data.get("name") or app_name
+                if not resolved.version:
+                    version_name = info_data.get("version_name") or version_name
+                    version_code = info_data.get("version_code") or version_code
+            except GrapkError:
+                pass
+        elif routing.engine == ENGINE_IPATOOL:
+            try:
+                info_data = self.ipatool.info(
+                    target_ref,
+                    country=country or resolved.country,
+                    platform=platform,
+                    keychain_passphrase=keychain_passphrase,
+                )
+                app_name = info_data.get("name") or app_name
+                if info_data.get("package_id"):
+                    folder_pkg = str(info_data["package_id"])
                 if not resolved.version:
                     version_name = info_data.get("version_name") or version_name
                     version_code = info_data.get("version_code") or version_code
@@ -301,6 +337,20 @@ class DownloadManager:
             version_code = engine_meta.get("version_code") or version_code
             if engine_meta.get("warnings"):
                 warnings.extend(engine_meta["warnings"])
+        elif routing.engine == ENGINE_IPATOOL:
+            engine_meta = self._run_with_transient_retry(
+                lambda: self.ipatool.download(
+                    target_ref,
+                    output_dir=download_dir,
+                    version=resolved.version,
+                    purchase=purchase,
+                    platform=platform,
+                    keychain_passphrase=keychain_passphrase,
+                )
+            )
+            app_name = engine_meta.get("application_name") or app_name
+            version_name = engine_meta.get("version_name") or version_name
+            version_code = engine_meta.get("version_code") or version_code
         else:
             apkeep_arch = eff_arch if (arch is not None or routing.source_id != SOURCE_GOOGLE_PLAY) else None
             engine_meta = self._run_with_transient_retry(
@@ -330,8 +380,11 @@ class DownloadManager:
             verification.apk_inspection.get("metadata"), dict
         ):
             meta = verification.apk_inspection["metadata"]
-            if not resolved.package_id and meta.get("package_name"):
-                effective_pkg_id = str(meta["package_name"])
+            detected_id = meta.get("package_name") or meta.get("bundle_id")
+            if not resolved.package_id and detected_id:
+                effective_pkg_id = str(detected_id)
+            if meta.get("bundle_name") and app_name == folder_pkg:
+                app_name = str(meta["bundle_name"])
             if version_code == "unknown" and meta.get("version_code"):
                 version_code = str(meta["version_code"])
             if version_name == "latest" and meta.get("version_name"):
@@ -360,8 +413,10 @@ class DownloadManager:
         )
         warnings.extend(pkg_warnings)
 
-        install_cmd = engine_meta.get("adb_install_hint") or build_adb_install_command(
-            artifacts, download_dir
+        install_cmd = (
+            None
+            if routing.engine == ENGINE_IPATOOL
+            else (engine_meta.get("adb_install_hint") or build_adb_install_command(artifacts, download_dir))
         )
 
         result = DownloadResult(

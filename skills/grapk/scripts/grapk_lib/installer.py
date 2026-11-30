@@ -8,6 +8,7 @@ import platform
 import shutil
 import stat
 import sys
+import tarfile
 import tempfile
 import urllib.error
 import urllib.request
@@ -31,6 +32,7 @@ from .verifier import compute_sha256
 LOCKED_GOOPDL_VERSION = "2.0.4"
 LOCKED_APKEEP_VERSION = "1.0.0"
 LOCKED_APKEDITOR_VERSION = "1.4.9"
+LOCKED_IPATOOL_VERSION = "0.1.8"
 LOCKED_PYFIGLET_VERSION = "1.0.4"
 
 PYFIGLET_WHEEL_FILENAME = f"pyfiglet-{LOCKED_PYFIGLET_VERSION}-py3-none-any.whl"
@@ -45,9 +47,10 @@ LOCKED_TOOL_VERSIONS: Dict[str, str] = {
     "goopdl": LOCKED_GOOPDL_VERSION,
     "apkeep": LOCKED_APKEEP_VERSION,
     "apkeditor": LOCKED_APKEDITOR_VERSION,
+    "ipatool": LOCKED_IPATOOL_VERSION,
 }
 
-INSTALLABLE_TOOLS: Tuple[str, ...] = ("goopdl", "apkeep", "apkeditor")
+INSTALLABLE_TOOLS: Tuple[str, ...] = ("goopdl", "apkeep", "apkeditor", "ipatool")
 
 TOOL_ALIASES: Dict[str, str] = {
     "goopdl": "goopdl",
@@ -55,6 +58,9 @@ TOOL_ALIASES: Dict[str, str] = {
     "apkeditor": "apkeditor",
     "apk-editor": "apkeditor",
     "apk_editor": "apkeditor",
+    "ipatool": "ipatool",
+    "ipatool-rs": "ipatool",
+    "ipatool_rs": "ipatool",
 }
 
 
@@ -161,6 +167,51 @@ _APKEDITOR_ARTIFACT = LockedArtifactSpec(
     sha256="a9cd40df818845456be6d696de6110c89edf4b0a0580cb83438ed6b25a366e67",
     executable=False,
 )
+
+_IPATOOL_ARTIFACTS: Dict[Tuple[str, str], LockedArtifactSpec] = {
+    ("darwin", "arm64"): LockedArtifactSpec(
+        tool="ipatool",
+        version=LOCKED_IPATOOL_VERSION,
+        asset_name="ipatool-rs-aarch64-apple-darwin.tar.xz",
+        url=f"https://github.com/Kosthi/ipatool-rs/releases/download/v{LOCKED_IPATOOL_VERSION}/ipatool-rs-aarch64-apple-darwin.tar.xz",
+        sha256="646daed8d589314f5b0270202d7a8c8e03551ff03b3c4d01309016e9ab275ef0",
+    ),
+    ("darwin", "x86_64"): LockedArtifactSpec(
+        tool="ipatool",
+        version=LOCKED_IPATOOL_VERSION,
+        asset_name="ipatool-rs-x86_64-apple-darwin.tar.xz",
+        url=f"https://github.com/Kosthi/ipatool-rs/releases/download/v{LOCKED_IPATOOL_VERSION}/ipatool-rs-x86_64-apple-darwin.tar.xz",
+        sha256="9c2dd2a8b6936dc1f3c30231716c1e4aa3bef7cc0e16408fb1be72f79766539d",
+    ),
+    ("linux", "arm64"): LockedArtifactSpec(
+        tool="ipatool",
+        version=LOCKED_IPATOOL_VERSION,
+        asset_name="ipatool-rs-aarch64-unknown-linux-gnu.tar.xz",
+        url=f"https://github.com/Kosthi/ipatool-rs/releases/download/v{LOCKED_IPATOOL_VERSION}/ipatool-rs-aarch64-unknown-linux-gnu.tar.xz",
+        sha256="d7da518d2d3cb7f734c1aae7e885688fdc32fe578837e50a4b0854be6fadba0d",
+    ),
+    ("linux", "x86_64"): LockedArtifactSpec(
+        tool="ipatool",
+        version=LOCKED_IPATOOL_VERSION,
+        asset_name="ipatool-rs-x86_64-unknown-linux-gnu.tar.xz",
+        url=f"https://github.com/Kosthi/ipatool-rs/releases/download/v{LOCKED_IPATOOL_VERSION}/ipatool-rs-x86_64-unknown-linux-gnu.tar.xz",
+        sha256="c07f5569d494df9da263fcef1ab60fc05173493bd2c95f1f8850edf0b89b6b62",
+    ),
+    ("windows", "x86_64"): LockedArtifactSpec(
+        tool="ipatool",
+        version=LOCKED_IPATOOL_VERSION,
+        asset_name="ipatool-rs-x86_64-pc-windows-msvc.zip",
+        url=f"https://github.com/Kosthi/ipatool-rs/releases/download/v{LOCKED_IPATOOL_VERSION}/ipatool-rs-x86_64-pc-windows-msvc.zip",
+        sha256="b670cb139f7d3badfe66dffba0953b5c74e9d2ef73869cd3c0234cb1ed98f87c",
+    ),
+    ("windows", "arm64"): LockedArtifactSpec(
+        tool="ipatool",
+        version=LOCKED_IPATOOL_VERSION,
+        asset_name="ipatool-rs-x86_64-pc-windows-msvc.zip",
+        url=f"https://github.com/Kosthi/ipatool-rs/releases/download/v{LOCKED_IPATOOL_VERSION}/ipatool-rs-x86_64-pc-windows-msvc.zip",
+        sha256="b670cb139f7d3badfe66dffba0953b5c74e9d2ef73869cd3c0234cb1ed98f87c",
+    ),
+}
 
 FileDownloader = Callable[[str, Path], Path]
 
@@ -312,6 +363,8 @@ def resolve_locked_artifact(
         return _GOOPDL_ARTIFACTS.get((host_os, host_arch))
     if norm_tool == "apkeep":
         return _APKEEP_ARTIFACTS.get((host_os, host_arch))
+    if norm_tool == "ipatool":
+        return _IPATOOL_ARTIFACTS.get((host_os, host_arch))
     return None
 
 
@@ -407,10 +460,67 @@ def _install_locked_artifact(
                 hint="Do not trust corrupted or tampered downloads; verify upstream release checksums.",
             )
 
-        if spec.executable:
-            _make_executable(tmp_path)
+        extracted_path: Path = tmp_path
+        target_bin_names = {dest_path.name.lower(), "ipatool", "ipatool.exe"}
+        if spec.asset_name.endswith((".tar.xz", ".tar.gz", ".tgz")):
+            fd_ex, ex_name = tempfile.mkstemp(prefix=f".{spec.tool}_bin_", suffix=".tmp", dir=str(dest_path.parent))
+            os.close(fd_ex)
+            ex_tmp = Path(ex_name)
+            try:
+                mode = "r:xz" if spec.asset_name.endswith(".tar.xz") else "r:gz"
+                with tarfile.open(tmp_path, mode) as tf:
+                    member = next(
+                        (
+                            m
+                            for m in tf.getmembers()
+                            if m.isfile() and Path(m.name).name.lower() in target_bin_names
+                        ),
+                        None,
+                    )
+                    if member is None:
+                        raise GrapkIntegrityError(
+                            f"Archive {spec.asset_name} does not contain expected binary {dest_path.name}."
+                        )
+                    src_f = tf.extractfile(member)
+                    if src_f is None:
+                        raise GrapkIntegrityError(f"Failed to read {member.name} from {spec.asset_name}.")
+                    with src_f, open(ex_tmp, "wb") as out_f:
+                        shutil.copyfileobj(src_f, out_f)
+                tmp_path.unlink(missing_ok=True)
+                extracted_path = ex_tmp
+            except Exception:
+                ex_tmp.unlink(missing_ok=True)
+                raise
+        elif spec.asset_name.endswith(".zip"):
+            fd_ex, ex_name = tempfile.mkstemp(prefix=f".{spec.tool}_bin_", suffix=".tmp", dir=str(dest_path.parent))
+            os.close(fd_ex)
+            ex_tmp = Path(ex_name)
+            try:
+                with zipfile.ZipFile(tmp_path, "r") as zf:
+                    member_name = next(
+                        (
+                            name
+                            for name in zf.namelist()
+                            if not name.endswith("/") and Path(name).name.lower() in target_bin_names
+                        ),
+                        None,
+                    )
+                    if member_name is None:
+                        raise GrapkIntegrityError(
+                            f"Zip archive {spec.asset_name} does not contain expected binary {dest_path.name}."
+                        )
+                    with zf.open(member_name, "r") as src_f, open(ex_tmp, "wb") as out_f:
+                        shutil.copyfileobj(src_f, out_f)
+                tmp_path.unlink(missing_ok=True)
+                extracted_path = ex_tmp
+            except Exception:
+                ex_tmp.unlink(missing_ok=True)
+                raise
 
-        os.replace(tmp_path, dest_path)
+        if spec.executable:
+            _make_executable(extracted_path)
+
+        os.replace(extracted_path, dest_path)
     except Exception:
         tmp_path.unlink(missing_ok=True)
         raise

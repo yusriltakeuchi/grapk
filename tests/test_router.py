@@ -9,10 +9,12 @@ from grapk_lib.models import (
     ENGINE_APKEEP,
     ENGINE_GOOPDL,
     ENGINE_GRAPK,
+    ENGINE_IPATOOL,
     GrapkRoutingError,
     SOURCE_APK_COMBO,
     SOURCE_APK_MIRROR,
     SOURCE_APK_PURE,
+    SOURCE_APP_STORE,
     SOURCE_APTOIDE,
     SOURCE_F_DROID,
     SOURCE_GOOGLE_PLAY,
@@ -119,6 +121,15 @@ class TestRouter(unittest.TestCase):
         dec_explicit = route_request(resolve_input("org.fdroid.fdroid"), explicit_source="aptoide")
         self.assertEqual(dec_explicit.source_id, SOURCE_APTOIDE)
         self.assertEqual(dec_explicit.engine, ENGINE_GRAPK)
+
+    def test_app_store_routes_to_ipatool(self) -> None:
+        dec_url = route_request(resolve_input("https://apps.apple.com/us/app/fuelmeter/id6747055781"))
+        self.assertEqual(dec_url.source_id, SOURCE_APP_STORE)
+        self.assertEqual(dec_url.engine, ENGINE_IPATOOL)
+
+        dec_explicit = route_request(resolve_input("com.yurani.fuelmeter"), explicit_source="ios")
+        self.assertEqual(dec_explicit.source_id, SOURCE_APP_STORE)
+        self.assertEqual(dec_explicit.engine, ENGINE_IPATOOL)
 
 
 if __name__ == "__main__":

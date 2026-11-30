@@ -155,6 +155,31 @@ def print_info_human(payload: Dict[str, Any]) -> None:
         print(f"Note         : {info['metadata_note']}")
 
 
+def print_auth_human(payload: Dict[str, Any]) -> None:
+    """Render authentication status or login summary without leaking credentials."""
+    action = payload.get("action", "status")
+    print(f"Grapk Authentication ({action})\n")
+    if "app_store" in payload:
+        app_store = payload["app_store"]
+        state = "logged in" if app_store.get("logged_in") else "logged out"
+        if not app_store.get("available"):
+            state = "ipatool not installed"
+        who = f" ({app_store['email']})" if app_store.get("email") else ""
+        print(f"- Apple App Store (ipatool): {state}{who}")
+        if app_store.get("store_front"):
+            print(f"  Storefront: {app_store['store_front']}  DSID: {app_store.get('directory_services_id') or 'n/a'}")
+    if "google_play" in payload:
+        gp = payload["google_play"]
+        print(f"- Google Play (goopdl): {gp.get('mode', 'unknown')}")
+    if "account" in payload and isinstance(payload["account"], dict):
+        acc = payload["account"]
+        print(f"- Account : {acc.get('name') or 'Apple ID'} <{acc.get('email') or 'unknown'}>")
+        if acc.get("store_front"):
+            print(f"- Store   : {acc['store_front']}  DSID: {acc.get('directory_services_id') or 'n/a'}")
+    if payload.get("detail"):
+        print(f"- Detail  : {redact_secrets(str(payload['detail']))}")
+
+
 def print_download_human(res: DownloadResult) -> None:
     """Render the standardized Download completed report."""
     total = sum(a.size_bytes for a in res.artifacts)
@@ -165,9 +190,9 @@ def print_download_human(res: DownloadResult) -> None:
     else:
         ver_parts.append("source digest NOT verified")
     if v.package_metadata_inspected:
-        ver_parts.append("APK metadata inspected")
+        ver_parts.append("IPA metadata inspected" if res.engine == "ipatool" else "APK metadata inspected")
     if v.signature_inspected:
-        ver_parts.append("signing cert inspected")
+        ver_parts.append("FairPlay SC_Info inspected" if res.engine == "ipatool" else "signing cert inspected")
 
     print("Download completed\n")
     print(f"- Application: {res.application_name}")
@@ -177,7 +202,8 @@ def print_download_human(res: DownloadResult) -> None:
     print(f"- Version: {res.version_name}")
     print(f"- Version code: {res.version_code}")
     arch_suffix = " (defaulted)" if res.architecture_defaulted else ""
-    print(f"- Architecture: {res.architecture}{arch_suffix}")
+    arch_label = "Platform" if res.engine == "ipatool" else "Architecture"
+    print(f"- {arch_label}: {res.architecture}{arch_suffix}")
     print(f"- Packaging mode: {res.packaging_mode}")
     print("- Files downloaded:")
     for item in res.artifacts:

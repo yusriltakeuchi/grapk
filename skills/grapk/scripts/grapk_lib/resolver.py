@@ -11,11 +11,18 @@ from .models import (
     GrapkValidationError,
     ResolvedInput,
     SOURCE_APK_PURE,
+    SOURCE_APP_STORE,
     SOURCE_F_DROID,
     SOURCE_GOOGLE_PLAY,
     SOURCE_HUAWEI,
 )
-from .process import PACKAGE_ID_RE, validate_package_id, validate_version
+from .process import (
+    APPLE_APP_ID_RE,
+    PACKAGE_ID_RE,
+    validate_apple_app_id,
+    validate_package_id,
+    validate_version,
+)
 
 _UNSUPPORTED_STORE_DOMAINS = {
     "uptodown.com": "Uptodown",
@@ -85,6 +92,7 @@ def resolve_input(
         version=parsed_version,
         detected_source=None,
         is_query=True,
+        app_id=validate_apple_app_id(target) if APPLE_APP_ID_RE.match(target) else None,
     )
 
 
@@ -128,6 +136,35 @@ def _resolve_url(
             detected_source=SOURCE_GOOGLE_PLAY,
             source_url=url,
             is_query=False,
+        )
+
+    if host in ("apps.apple.com", "itunes.apple.com") or host.endswith(".apps.apple.com"):
+        app_id: Optional[str] = None
+        for seg in reversed(path_parts):
+            m_id = re.match(r"^id(\d{5,20})$", seg)
+            if m_id:
+                app_id = validate_apple_app_id(m_id.group(1))
+                break
+        if not app_id and qs.get("id"):
+            raw_id = qs["id"][0].strip()
+            if APPLE_APP_ID_RE.match(raw_id):
+                app_id = validate_apple_app_id(raw_id)
+        pkg = _extract_pkg_from_segments(path_parts)
+        url_country = (
+            path_parts[0].upper()
+            if path_parts and len(path_parts[0]) == 2 and path_parts[0].isalpha()
+            else None
+        )
+        return ResolvedInput(
+            raw=url,
+            package_id=validate_package_id(pkg) if pkg else None,
+            query=None,
+            version=parsed_version,
+            detected_source=SOURCE_APP_STORE,
+            source_url=url,
+            is_query=(pkg is None and app_id is None),
+            app_id=app_id,
+            country=url_country,
         )
 
     if host == "f-droid.org" or host.endswith(".f-droid.org"):
