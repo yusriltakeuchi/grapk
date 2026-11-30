@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-from . import __version__
+from . import __author__, __repo_url__, __version__
+from .banner import DEFAULT_BANNER_FONT, render_banner
 from .doctor import run_doctor
 from .download_manager import DownloadManager
 from .engines.apkeep import ApkeepAdapter
@@ -23,6 +25,7 @@ from .models import (
 from .output import (
     download_result_to_dict,
     emit_json,
+    print_banner_human,
     print_doctor_human,
     print_download_human,
     print_info_human,
@@ -44,10 +47,27 @@ def build_parser() -> argparse.ArgumentParser:
         "--version",
         "-V",
         action="version",
-        version=f"Grapk {__version__}",
+        version=f"Grapk {__version__} by {__author__} ({__repo_url__})",
     )
 
     sub = parser.add_subparsers(dest="command", required=True)
+
+    # banner
+    p_banner = sub.add_parser(
+        "banner",
+        help="Render the PyFiglet welcome banner with Grapk version, author, and repo URL.",
+    )
+    p_banner.add_argument(
+        "--font",
+        default=DEFAULT_BANNER_FONT,
+        help=f"PyFiglet font name (default: {DEFAULT_BANNER_FONT}).",
+    )
+    p_banner.add_argument(
+        "--no-auto-install",
+        action="store_true",
+        help="Do not auto-install pyfiglet if missing (uses built-in fallback art).",
+    )
+    p_banner.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
     # doctor
     p_doc = sub.add_parser("doctor", help="Check Python runtime, engines, permissions, and tools.")
@@ -67,6 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="On macOS without cargo, allow falling back to `brew install apkeep`.",
     )
+    p_doc.add_argument("--no-banner", action="store_true", help="Suppress the PyFiglet header banner.")
     p_doc.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
     # install
@@ -90,6 +111,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="On macOS without cargo, allow falling back to `brew install apkeep`.",
     )
+    p_inst.add_argument("--no-banner", action="store_true", help="Suppress the PyFiglet header banner.")
     p_inst.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
     # search
@@ -180,6 +202,11 @@ def _add_runtime_flags(p: argparse.ArgumentParser) -> None:
         action="store_true",
         help="On macOS without cargo, allow falling back to `brew install apkeep`.",
     )
+    p.add_argument(
+        "--no-banner",
+        action="store_true",
+        help="Suppress the PyFiglet header banner in human-readable output.",
+    )
 
 
 def _add_download_flags(p: argparse.ArgumentParser, *, include_version: bool = True) -> None:
@@ -224,6 +251,16 @@ def _add_download_flags(p: argparse.ArgumentParser, *, include_version: bool = T
     p.add_argument("--json", action="store_true", help="Emit structured JSON output.")
 
 
+def _maybe_print_cli_banner(args: argparse.Namespace, *, allow_auto_install: bool) -> None:
+    if getattr(args, "json", False) or getattr(args, "no_banner", False):
+        return
+    if (os.environ.get("GRAPK_NO_BANNER") or "").strip().lower() in ("1", "true", "yes", "on"):
+        return
+    banner_data = render_banner(auto_install=allow_auto_install, allow_fallback=True)
+    print_banner_human(banner_data)
+    print()
+
+
 def _handle_command(
     args: argparse.Namespace,
     *,
@@ -234,6 +271,27 @@ def _handle_command(
     eff_auto_install = auto_install_enabled(False if getattr(args, "no_auto_install", False) else None)
     eff_prefer_managed = prefer_managed_tools(True if getattr(args, "prefer_managed", False) else None)
     eff_allow_brew = bool(getattr(args, "allow_brew_fallback", False))
+    injected_mocks = goopdl is not None or apkeep is not None or manager is not None
+
+    if args.command == "banner":
+        banner_data = render_banner(
+            font=args.font,
+            auto_install=eff_auto_install,
+            allow_fallback=True,
+        )
+        payload = {
+            "tool": "Grapk",
+            "command": "banner",
+            "status": "ok",
+            **banner_data,
+        }
+        if args.json:
+            emit_json(payload)
+        else:
+            print_banner_human(payload)
+        return 0
+
+    _maybe_print_cli_banner(args, allow_auto_install=(eff_auto_install and not injected_mocks))
 
     if args.command == "install":
         report = install_tools(

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import importlib
 import os
 import platform
 import shutil
 import stat
+import sys
 import tempfile
 import urllib.error
 import urllib.request
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -27,6 +30,15 @@ from .verifier import compute_sha256
 LOCKED_GOOPDL_VERSION = "2.0.4"
 LOCKED_APKEEP_VERSION = "1.0.0"
 LOCKED_APKEDITOR_VERSION = "1.4.9"
+LOCKED_PYFIGLET_VERSION = "1.0.4"
+
+PYFIGLET_WHEEL_FILENAME = f"pyfiglet-{LOCKED_PYFIGLET_VERSION}-py3-none-any.whl"
+PYFIGLET_WHEEL_URL = (
+    "https://files.pythonhosted.org/packages/9f/5c/"
+    "fe9f95abd5eaedfa69f31e450f7e2768bef121dbdf25bcddee2cd3087a16/"
+    f"{PYFIGLET_WHEEL_FILENAME}"
+)
+PYFIGLET_WHEEL_SHA256 = "65b57b7a8e1dff8a67dc8e940a117238661d5e14c3e49121032bd404d9b2b39f"
 
 LOCKED_TOOL_VERSIONS: Dict[str, str] = {
     "goopdl": LOCKED_GOOPDL_VERSION,
@@ -654,3 +666,88 @@ def install_tools(
         "failed_count": failed,
         "items": items,
     }
+
+
+def _safe_extract_wheel(wheel_path: Path, target_dir: Path) -> None:
+    """Safely extract a pure-Python wheel into target_dir without Zip Slip traversal."""
+    resolved_target = target_dir.resolve()
+    with zipfile.ZipFile(wheel_path, "r") as zf:
+        for member in zf.infolist():
+            member_path = (resolved_target / member.filename).resolve()
+            if member_path != resolved_target and not _is_within(member_path, resolved_target):
+                raise GrapkSecurityError(
+                    f"Blocked unsafe archive path inside wheel: {member.filename!r}."
+                )
+        zf.extractall(resolved_target)
+
+
+def find_managed_pyfiglet_dir(*, tools_root: Optional[Path] = None) -> Optional[Path]:
+    """Return cached pyfiglet directory inside ~/.grapk/tools if already extracted."""
+    try:
+        root = get_tools_root(tools_root)
+    except GrapkSecurityError:
+        return None
+    pkg_dir = root / "pyfiglet" / LOCKED_PYFIGLET_VERSION
+    if (pkg_dir / "pyfiglet" / "__init__.py").is_file():
+        return pkg_dir
+    return None
+
+
+def ensure_pyfiglet_module(
+    *,
+    auto_install: bool = True,
+    tools_root: Optional[Path] = None,
+    downloader: Optional[FileDownloader] = None,
+) -> Any:
+    """Import pyfiglet, auto-installing pinned pyfiglet 1.0.4 wheel if absent and enabled."""
+    try:
+        return importlib.import_module("pyfiglet")
+    except ImportError:
+        pass
+
+    cached_dir = find_managed_pyfiglet_dir(tools_root=tools_root)
+    if cached_dir is not None:
+        if str(cached_dir) not in sys.path:
+            sys.path.insert(0, str(cached_dir))
+        return importlib.import_module("pyfiglet")
+
+    if not auto_install:
+        raise GrapkDependencyError(
+            f"Python module 'pyfiglet' ({LOCKED_PYFIGLET_VERSION}) is not installed.",
+            hint=f"Install pyfiglet=={LOCKED_PYFIGLET_VERSION} or allow auto-install.",
+        )
+
+    root = get_tools_root(tools_root)
+    dest_dir = root / "pyfiglet" / LOCKED_PYFIGLET_VERSION
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".pyfiglet_", suffix=".whl", dir=str(dest_dir))
+    os.close(fd)
+    tmp_wheel = Path(tmp_name)
+    stage_dir = Path(tempfile.mkdtemp(prefix=".pyfiglet_stage_", dir=str(dest_dir)))
+
+    dl_fn = downloader or download_release_file
+    try:
+        dl_fn(PYFIGLET_WHEEL_URL, tmp_wheel)
+        actual_sha = compute_sha256(tmp_wheel)
+        if actual_sha.lower() != PYFIGLET_WHEEL_SHA256.lower():
+            raise GrapkIntegrityError(
+                f"SHA-256 verification failed for {PYFIGLET_WHEEL_FILENAME}: "
+                f"expected {PYFIGLET_WHEEL_SHA256}, got {actual_sha}."
+            )
+        _safe_extract_wheel(tmp_wheel, stage_dir)
+        extracted_pkg = stage_dir / "pyfiglet"
+        if not (extracted_pkg / "__init__.py").is_file():
+            raise GrapkIntegrityError(
+                f"Extracted wheel {PYFIGLET_WHEEL_FILENAME} does not contain 'pyfiglet' package."
+            )
+        final_pkg = dest_dir / "pyfiglet"
+        if final_pkg.exists():
+            shutil.rmtree(final_pkg)
+        shutil.move(str(extracted_pkg), str(final_pkg))
+    finally:
+        tmp_wheel.unlink(missing_ok=True)
+        shutil.rmtree(stage_dir, ignore_errors=True)
+
+    if str(dest_dir) not in sys.path:
+        sys.path.insert(0, str(dest_dir))
+    return importlib.import_module("pyfiglet")

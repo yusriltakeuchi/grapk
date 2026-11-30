@@ -7,6 +7,7 @@ Grapk wraps two native CLI engines via `subprocess.run(..., shell=False)` withou
 | `goopdl` | `2.0.4` | GitHub Release `v2.0.4` standalone binaries (`macos`/`linux`/`windows` × `arm64`/`x86_64`) + SHA-256 verification |
 | `apkeep` | `1.0.0` | GitHub Release `1.0.0` binaries (Linux/Windows) + SHA-256 verification; macOS via `cargo install apkeep --version 1.0.0 --locked` (or opt-in `--allow-brew-fallback` -> Homebrew `1.1.0`, which drops `huawei-app-gallery`) |
 | `APKEditor` | `1.4.9` | GitHub Release `V1.4.9` (`APKEditor-1.4.9.jar`) + SHA-256 verification (requires `java` 11+ on `PATH`) |
+| `pyfiglet` | `1.0.4` | PyPI pure-Python wheel (`py3-none-any.whl`) + SHA-256 verification (auto-cached when absent from Python env) |
 
 Auto-installed tools are stored in `~/.grapk/tools/<tool>/<version>/` (override via `GRAPK_TOOLS_DIR`), never inside the skill directory. Use `grapk.py install` to pre-install all locked tools, or `--no-auto-install` / `GRAPK_AUTO_INSTALL=0` to disable automatic installation.
 

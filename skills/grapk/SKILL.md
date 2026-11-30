@@ -21,8 +21,19 @@ Never guess package IDs, version codes, architectures, or verification states. D
 
 The user should **never** have to remember `goopdl`, `apkeep`, architectures, or CLI flags. Always keep the flow interactive and guided:
 
+### Step 0: MANDATORY PyFiglet welcome header on EVERY invocation (DO NOT SKIP)
+**On the very first turn whenever Grapk is invoked** (whether `/grapk` starts empty, `/grapk <app>`, or a natural-language APK request):
+1. **Before calling `ask_question` or printing any greeting**, run:
+   ```bash
+   python3 <skill-dir>/scripts/grapk.py banner --json
+   ```
+   (If the user already provided an app/package ID/URL, you may run `banner --json` in parallel with `search`/`info`, or right before it.)
+2. **Immediately output the exact `banner` string** returned by `grapk.py banner --json` inside a ` ```text ... ``` ` code block at the very top of your visible message to the user—so the user always sees the PyFiglet ASCII art, installed Grapk version, author (`@yusriltakeuchi`), and repository URL (`https://github.com/yusriltakeuchi/grapk`) **before** any `ask_question` prompt or search/download output.
+3. **Never** call `ask_question` on Turn 1 without first running `banner --json` and displaying the banner text in chat.
+
 ### Step 1: Ask for input when `/grapk` starts empty
 If the user invokes `/grapk` without specifying an app yet:
+- First complete **Step 0** (run `grapk.py banner --json` and output the banner text).
 - **Do NOT run `doctor` or print technical diagnostics.**
 - Prompt the user for what they want to download (application name, package ID, or store URL).
 - If your agent UI has an interactive question/picker tool (such as `ask_question`), show only **generic workflow options** alongside the write-in input—never hardcode specific example apps (like WhatsApp or LocalSend) as menu options:

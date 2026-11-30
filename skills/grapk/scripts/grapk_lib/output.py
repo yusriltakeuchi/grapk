@@ -85,6 +85,11 @@ def download_result_to_dict(res: DownloadResult) -> Dict[str, Any]:
     }
 
 
+def print_banner_human(payload: Dict[str, Any]) -> None:
+    """Render the Grapk PyFiglet welcome banner."""
+    print(payload["banner"])
+
+
 def print_doctor_human(report: Dict[str, Any]) -> None:
     """Render the `grapk.py doctor` human report."""
     print("Grapk Environment Check\n")

@@ -107,6 +107,7 @@ Download LocalSend sebagai 1 file .apks bundle.
 ### Use from the terminal (CLI)
 
 ```bash
+python3 skills/grapk/scripts/grapk.py banner
 python3 skills/grapk/scripts/grapk.py install
 python3 skills/grapk/scripts/grapk.py doctor
 python3 skills/grapk/scripts/grapk.py search "Spotify"

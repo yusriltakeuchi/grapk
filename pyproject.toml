@@ -8,8 +8,9 @@ version = "0.1.0"
 description = "Grapk — Universal APK Grabber & Download Orchestrator Agent Skill"
 readme = "README.md"
 license = "MIT"
+authors = [{ name = "yusriltakeuchi" }]
 requires-python = ">=3.9"
-dependencies = []
+dependencies = ["pyfiglet==1.0.4"]
 keywords = ["android", "apk", "goopdl", "apkeep", "agent-skill", "cli"]
 classifiers = [
     "Development Status :: 4 - Beta",

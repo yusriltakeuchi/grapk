@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import os
 import shutil
 import sys
@@ -9,14 +10,16 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from . import __version__
+from . import __author__, __repo_url__, __version__
 from .engines.apkeep import APKEEP_INSTALL_URL, ApkeepAdapter
 from .engines.goopdl import GOOPDL_INSTALL_URL, GoopdlAdapter
 from .installer import (
     LOCKED_APKEDITOR_VERSION,
     LOCKED_APKEEP_VERSION,
     LOCKED_GOOPDL_VERSION,
+    LOCKED_PYFIGLET_VERSION,
     LOCKED_TOOL_VERSIONS,
+    find_managed_pyfiglet_dir,
     find_managed_tool,
     get_tools_root,
     install_tools,
@@ -294,6 +297,37 @@ def run_doctor(
             }
         )
 
+    pyfiglet_ver: Optional[str] = None
+    pyfiglet_source: Optional[str] = None
+    try:
+        pyf = importlib.import_module("pyfiglet")
+        pyfiglet_ver = str(getattr(pyf, "__version__", LOCKED_PYFIGLET_VERSION))
+        pyfiglet_source = "python-env"
+    except ImportError:
+        managed_pyf = find_managed_pyfiglet_dir()
+        if managed_pyf is not None:
+            pyfiglet_ver = LOCKED_PYFIGLET_VERSION
+            pyfiglet_source = str(managed_pyf)
+
+    if pyfiglet_ver:
+        checks.append(
+            {
+                "level": "OK",
+                "name": "PyFiglet banner renderer",
+                "detail": f"pyfiglet {pyfiglet_ver} (locked: {LOCKED_PYFIGLET_VERSION}; source: {pyfiglet_source})",
+                "action": None,
+            }
+        )
+    else:
+        checks.append(
+            {
+                "level": "INFO",
+                "name": "PyFiglet banner renderer",
+                "detail": f"not cached yet (locked: {LOCKED_PYFIGLET_VERSION}; auto-installs on `grapk.py banner`)",
+                "action": "Run `grapk.py banner` to cache PyFiglet locally.",
+            }
+        )
+
     auth = goopdl_adapter.auth_status()
     checks.append(
         {
@@ -312,9 +346,11 @@ def run_doctor(
     has_fail = any(c["level"] == "FAIL" for c in checks)
     return {
         "grapk_version": __version__,
+        "author": __author__,
+        "repo_url": __repo_url__,
         "healthy": not has_fail,
         "checks": checks,
-        "locked_versions": dict(LOCKED_TOOL_VERSIONS),
+        "locked_versions": {**LOCKED_TOOL_VERSIONS, "pyfiglet": LOCKED_PYFIGLET_VERSION},
         "tools_directory": tools_dir,
         "engines": {
             "goopdl": {"available": bool(goopdl_bin), "version": goopdl_ver, "locked_version": LOCKED_GOOPDL_VERSION, "path": goopdl_bin},
@@ -330,6 +366,12 @@ def run_doctor(
                 "locked_version": LOCKED_APKEDITOR_VERSION,
                 "path": apkeditor_bin,
                 "java_available": bool(java_bin),
+            },
+            "pyfiglet": {
+                "available": bool(pyfiglet_ver),
+                "version": pyfiglet_ver,
+                "locked_version": LOCKED_PYFIGLET_VERSION,
+                "source": pyfiglet_source,
             },
         },
         "output_directory": str(resolved_out) if resolved_out else None,

@@ -207,6 +207,32 @@ class TestCLI(unittest.TestCase):
             self.assertEqual(apkeep_check["level"], "WARN")
             self.assertIn("locked 1.0.0", apkeep_check["action"])
 
+    def test_banner_json_and_human_output(self) -> None:
+        fake_pyf = mock.MagicMock()
+        fake_pyf.__version__ = "1.0.4"
+        fake_pyf.figlet_format.return_value = "FIGLET_GRAPK_ART\n"
+
+        with mock.patch("grapk_lib.banner.ensure_pyfiglet_module", return_value=fake_pyf):
+            buf_json = io.StringIO()
+            with redirect_stdout(buf_json):
+                rc_json = main(["banner", "--json"])
+            self.assertEqual(rc_json, 0)
+            payload = json.loads(buf_json.getvalue())
+            self.assertEqual(payload["command"], "banner")
+            self.assertEqual(payload["version"], "0.1.0")
+            self.assertEqual(payload["author"], "@yusriltakeuchi")
+            self.assertEqual(payload["repo_url"], "https://github.com/yusriltakeuchi/grapk")
+            self.assertIn("FIGLET_GRAPK_ART", payload["banner"])
+
+            buf_human = io.StringIO()
+            with redirect_stdout(buf_human):
+                rc_human = main(["banner"])
+            self.assertEqual(rc_human, 0)
+            out = buf_human.getvalue()
+            self.assertIn("FIGLET_GRAPK_ART", out)
+            self.assertIn("@yusriltakeuchi", out)
+            self.assertIn("https://github.com/yusriltakeuchi/grapk", out)
+
 
 if __name__ == "__main__":
     unittest.main()
